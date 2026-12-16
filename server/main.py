@@ -3,7 +3,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
 from supabase import create_client, Client, ClientOptions
 from dotenv import load_dotenv
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, field_validator
 import os
 import json
 import httpx
@@ -53,10 +53,27 @@ def root():
 def health():
     return {"status": "healthy", "supabase": "connected"}
 
+ALLOWED_CATEGORIES = [
+    "Food & Dining", "Groceries", "Shopping", "Transport",
+    "Bills & Utilities", "EMI & Loans", "Health", "Education",
+    "Entertainment", "Travel", "Personal Care", "Gifts", "Other",
+]
+
+ALLOWED_MOODS = [
+    "Happy", "Stressed", "Anxious", "Bored", "Sad",
+    "Excited", "Angry", "Calm", "Tired", "Celebratory",
+]
+
+DISCRETIONARY_CATEGORIES = {
+    "Food & Dining", "Shopping", "Entertainment",
+    "Personal Care", "Gifts", "Other", "Groceries",
+}
+
+
 class SignupRequest(BaseModel):
-    name: str
-    email: str
-    password: str
+    name: str = Field(..., min_length=1)
+    email: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
 
 @app.post("/auth/signup")
 async def signup(request: SignupRequest):
@@ -66,7 +83,9 @@ async def signup(request: SignupRequest):
             "email": request.email,
             "password": request.password
         })
-        
+        if not auth_response.user:
+            raise HTTPException(status_code=400, detail="Could not create account")
+
         user_id = auth_response.user.id
 
         # Step 2: Insert into our users table (using session JWT for RLS if available)
@@ -77,15 +96,17 @@ async def signup(request: SignupRequest):
             "email": request.email,
             "onboarding_complete": False
         }).execute()
-        
+
         return {"message": "Account created", "user_id": user_id}
-    
+
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
-    
+        raise HTTPException(status_code=400, detail=str(e))
+
 class LoginRequest(BaseModel):
-    email: str
-    password: str
+    email: str = Field(..., min_length=1)
+    password: str = Field(..., min_length=1)
 
 @app.post("/auth/login")
 async def login(request: LoginRequest):
@@ -95,19 +116,25 @@ async def login(request: LoginRequest):
             "email": request.email,
             "password": request.password
         })
-        
+        if not auth_response.user or not auth_response.session:
+            raise HTTPException(status_code=401, detail="Invalid email or password")
+
         # Step 2: Get the user_id from the response
         user_id = auth_response.user.id
-        
+
         # Step 3: Fetch user data from users table using the user's JWT for RLS
         user_db = get_user_db(auth_response.session.access_token)
         user_data = user_db.table("users").select("*").eq("id", user_id).execute()
-        
+        if not user_data.data:
+            raise HTTPException(status_code=404, detail="User profile not found")
+
         # Step 4: Return session token + user data
         return {"access_token": auth_response.session.access_token, "user": user_data.data[0]}
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
+        raise HTTPException(status_code=401, detail=str(e))
 
 security = HTTPBearer()
 
@@ -124,9 +151,9 @@ def get_user_client(credentials: HTTPAuthorizationCredentials = Depends(security
     return get_user_db(credentials.credentials)
     
 class OnboardingRequest(BaseModel):
-    communication_style: str
-    financial_situation: str
-    nudge_preference: str
+    communication_style: str = Field(..., min_length=1)
+    financial_situation: str = Field(..., min_length=1)
+    nudge_preference: str = Field(..., min_length=1)
 
 @app.put("/user/onboarding")
 async def complete_onboarding(
@@ -145,22 +172,37 @@ async def complete_onboarding(
             "nudge_preference": request.nudge_preference,
             "onboarding_complete": True
         }).eq("id", user_id).execute()
-       
-        
+
         # Step 3: Return success message
         return {"message": "Onboarding completed"}
-    
+
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
-    
+        raise HTTPException(status_code=500, detail=str(e))
+
 class TransactionRequest(BaseModel):
-    amount: float
+    amount: float = Field(..., gt=0, description="Amount must be greater than 0")
     category: str
     mood: str
-    note: str = None  # optional field with default None
-    date_time: str = None  # optional, defaults to now
+    note: str | None = None
+    date_time: str | None = None
 
-@app.post("/transactions")
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str) -> str:
+        if v not in ALLOWED_CATEGORIES:
+            raise ValueError(f"Invalid category '{v}'. Must be one of: {', '.join(ALLOWED_CATEGORIES)}")
+        return v
+
+    @field_validator("mood")
+    @classmethod
+    def validate_mood(cls, v: str) -> str:
+        if v not in ALLOWED_MOODS:
+            raise ValueError(f"Invalid mood '{v}'. Must be one of: {', '.join(ALLOWED_MOODS)}")
+        return v
+
+@app.post("/transactions", status_code=201)
 async def log_transaction(
     request: TransactionRequest,
     current_user=Depends(get_current_user),
@@ -183,13 +225,15 @@ async def log_transaction(
 
         # Step 3: Insert into transactions table
         db.table("transactions").insert(transaction_data).execute()
-        
+
         # Step 4: Return the created transaction
         return {"message": "Transaction logged"}
-    
+
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
-    
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/transactions")
 async def get_transactions(
     current_user=Depends(get_current_user),
@@ -201,16 +245,32 @@ async def get_transactions(
 
         # Step 2: Fetch all transactions for this user
         transactions = db.table("transactions").select("*").eq("user_id", user_id).order("date_time", desc=True).execute()
-        
+
         # Step 3: Return the transactions
         return {"transactions": transactions.data}
-        
+
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
+        raise HTTPException(status_code=500, detail=str(e))
 
 class NudgeCheckRequest(BaseModel):
     mood: str
     category: str
+
+    @field_validator("category")
+    @classmethod
+    def validate_category(cls, v: str) -> str:
+        if v not in ALLOWED_CATEGORIES:
+            raise ValueError(f"Invalid category '{v}'. Must be one of: {', '.join(ALLOWED_CATEGORIES)}")
+        return v
+
+    @field_validator("mood")
+    @classmethod
+    def validate_mood(cls, v: str) -> str:
+        if v not in ALLOWED_MOODS:
+            raise ValueError(f"Invalid mood '{v}'. Must be one of: {', '.join(ALLOWED_MOODS)}")
+        return v
 
 @app.post("/nudge/check")
 async def check_nudge(
@@ -219,33 +279,27 @@ async def check_nudge(
     db: Client = Depends(get_user_client),
 ):
     try:
-        # Step 1: Define discretionary categories
-        discretionary_categories = [
-            "Food & Dining", "Shopping", "Entertainment",
-            "Personal Care", "Gifts", "Other", "Groceries"
-        ]
-
-        # Step 2: Extract values and check if category is discretionary
+        # Step 1: Extract values and check if category is discretionary
         category = request.category
         mood = request.mood
         user_id = current_user.id
 
-        if category not in discretionary_categories:
+        if category not in DISCRETIONARY_CATEGORIES:
             return {"should_nudge": False}
 
-        # Step 3: Fetch user's past transactions for this mood + category
+        # Step 2: Fetch user's past transactions for this mood + category
         transactions = db.table("transactions").select("*").eq("user_id", user_id).eq("category", category).eq("mood", mood).execute()
 
-        # Step 4: If less than 2 matches — return {"should_nudge": False}
+        # Step 3: If less than 2 matches — return {"should_nudge": False}
         if len(transactions.data) < 2:
             return {"should_nudge": False}
 
-        # Step 5: Calculate average amount and count
+        # Step 4: Calculate average amount and count
         total_amount = sum(t["amount"] for t in transactions.data)
         average_amount = total_amount / len(transactions.data)
         count = len(transactions.data)
 
-        # Step 6: Return nudge data
+        # Step 5: Return nudge data
         return {
             "should_nudge": True,
             "count": count,
@@ -254,25 +308,10 @@ async def check_nudge(
             "category": category
         }
 
+    except HTTPException:
+        raise
     except Exception as e:
-        return {"error": str(e)}
-
-
-ALLOWED_CATEGORIES = [
-    "Food & Dining", "Groceries", "Shopping", "Transport",
-    "Bills & Utilities", "EMI & Loans", "Health", "Education",
-    "Entertainment", "Travel", "Personal Care", "Gifts", "Other",
-]
-
-ALLOWED_MOODS = [
-    "Happy", "Stressed", "Anxious", "Bored", "Sad",
-    "Excited", "Angry", "Calm", "Tired", "Celebratory",
-]
-
-DISCRETIONARY_CATEGORIES = {
-    "Food & Dining", "Shopping", "Entertainment",
-    "Personal Care", "Gifts", "Other", "Groceries",
-}
+        raise HTTPException(status_code=500, detail=str(e))
 
 
 class TransactionParseRequest(BaseModel):
