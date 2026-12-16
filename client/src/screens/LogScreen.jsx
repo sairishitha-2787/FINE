@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { api, errorMessage } from '../api/client'
 import Character from '../components/Character'
@@ -110,13 +110,78 @@ function Tile({ label, htmlFor, children, missing, className = '' }) {
   )
 }
 
-function CameraIcon() {
+// Scan button, or the draft banner once a receipt has filled the form.
+// capture="environment" opens the rear camera on phones; desktops get a file picker.
+function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onClear }) {
   return (
-    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
-      <circle cx="12" cy="13" r="3.5" />
-    </svg>
+    <div className="mb-6">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={e => {
+          const file = e.target.files?.[0]
+          e.target.value = '' // so the same file can be picked again
+          onPick(file)
+        }}
+      />
+
+      {draft ? (
+        <div
+          role="status"
+          className="rounded-field border px-4 py-3 flex items-start gap-3"
+          style={{ borderColor: AMBER_BORDER, background: AMBER_BG }}
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-semibold text-ink">
+              {highlighted > 0
+                ? `Draft from your receipt. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
+                : 'Draft from your receipt. Everything is filled in; check it, then log it.'}
+            </p>
+            {draft.mocked && (
+              <p className="text-sm text-muted mt-1">Sample draft: the receipt reader isn't connected yet.</p>
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={onClear}
+            className={`shrink-0 text-sm font-semibold text-primary underline underline-offset-2 cursor-pointer rounded-field ${focusRing}`}
+          >
+            Clear draft
+          </button>
+        </div>
+      ) : (
+        <button
+          type="button"
+          disabled={parsing}
+          aria-busy={parsing}
+          onClick={() => fileRef.current?.click()}
+          className={`w-full h-12 rounded-field border border-dashed border-border-dashed bg-transparent text-muted font-pixel text-[9px] leading-none flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait disabled:opacity-70 ui-btn ${focusRing}`}
+        >
+          {parsing ? 'READING RECEIPT...' : <><span aria-hidden="true" className="text-[14px]">📷</span> SCAN A RECEIPT</>}
+        </button>
+      )}
+    </div>
   )
+}
+
+// Initial values from /log?amount=&category=&mood=&note= (the Chrome extension links here).
+// Anything that isn't a known category / mood or a positive amount is ignored.
+function prefillFrom(params) {
+  // Check the raw value first: cleanAmount would turn "-50" into "50".
+  const rawAmount = (params.get('amount') ?? '').replace(/,/g, '').trim()
+  const category = params.get('category') ?? ''
+  const mood = params.get('mood') ?? ''
+  return {
+    amount: /^\d+(\.\d+)?$/.test(rawAmount) && Number(rawAmount) > 0 ? cleanAmount(rawAmount) : '',
+    category: CATEGORIES.includes(category) ? category : '',
+    mood: MOODS.includes(mood) ? mood : '',
+    note: (params.get('note') ?? '').slice(0, 500),
+  }
 }
 
 // ─── LogScreen ────────────────────────────────────────────────────────────────
@@ -124,10 +189,12 @@ function CameraIcon() {
 export default function LogScreen() {
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
-  const [amount,    setAmount]    = useState('')
-  const [category,  setCategory]  = useState('')
-  const [mood,      setMood]      = useState('')
-  const [note,      setNote]      = useState('')
+  const [searchParams] = useSearchParams()
+  const [prefill] = useState(() => prefillFrom(searchParams))
+  const [amount,    setAmount]    = useState(prefill.amount)
+  const [category,  setCategory]  = useState(prefill.category)
+  const [mood,      setMood]      = useState(prefill.mood)
+  const [note,      setNote]      = useState(prefill.note)
   const [dateTime,  setDateTime]  = useState(() => toLocalInputValue(new Date()))
   const [loading,   setLoading]   = useState(false)
   const [error,     setError]     = useState('')
@@ -138,7 +205,6 @@ export default function LogScreen() {
   // Receipt draft: which fields the receipt couldn't fill, and whether it was a sample.
   const [draft, setDraft] = useState(null) // { missing: Set<'amount'|'category'|'date_time'>, mocked }
   const [parsing, setParsing] = useState(false)
-  const [receiptError, setReceiptError] = useState('')
 
   const amountRef = useRef(null)
   const fileRef = useRef(null)
@@ -161,7 +227,7 @@ export default function LogScreen() {
   const handleReceipt = async (file) => {
     if (!file) return
     setParsing(true)
-    setReceiptError('')
+    setError('')
     try {
       const result = await api.parseReceipt(file)
       if (!result) return // 401: already redirecting to login
@@ -185,10 +251,9 @@ export default function LogScreen() {
       setError('')
       setDraft({ missing, mocked: Boolean(result.mocked) })
     } catch (err) {
-      setReceiptError(err.message)
+      setError(err.message || "Couldn't read that receipt.")
     } finally {
       setParsing(false)
-      if (fileRef.current) fileRef.current.value = '' // allow picking the same file again
     }
   }
 
@@ -198,7 +263,7 @@ export default function LogScreen() {
     setCategory('')
     setNote('')
     setDateTime(toLocalInputValue(new Date()))
-    setReceiptError('')
+    setError('')
   }
 
   // Hints show only while the field is still unfilled. Date counts as filled once edited.
@@ -319,31 +384,14 @@ export default function LogScreen() {
           <h1 className="text-[18px] font-semibold text-ink">Log a spend</h1>
         </div>
 
-        {draft && (
-          <div
-            role="status"
-            className="rounded-field border px-4 py-3 mb-6 flex items-start gap-3"
-            style={{ borderColor: AMBER_BORDER, background: AMBER_BG }}
-          >
-            <div className="flex-1 min-w-0">
-              <p className="text-base font-semibold text-ink">
-                {highlighted > 0
-                  ? `Draft from your receipt. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
-                  : 'Draft from your receipt. Everything is filled in; check it, then log it.'}
-              </p>
-              {draft.mocked && (
-                <p className="text-sm text-muted mt-1">Sample draft: the receipt reader isn't connected yet.</p>
-              )}
-            </div>
-            <button
-              type="button"
-              onClick={clearDraft}
-              className={`shrink-0 text-sm font-semibold text-primary underline underline-offset-2 cursor-pointer rounded-field ${focusRing}`}
-            >
-              Clear draft
-            </button>
-          </div>
-        )}
+        <ReceiptPanel
+          fileRef={fileRef}
+          parsing={parsing}
+          draft={draft}
+          highlighted={highlighted}
+          onPick={handleReceipt}
+          onClear={clearDraft}
+        />
 
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 lg:items-start">
           {/* Left column (desktop) */}
@@ -473,30 +521,6 @@ export default function LogScreen() {
                   className="w-full bg-transparent border-0 outline-none p-0 mt-1 text-base text-ink placeholder:text-subtle resize-none"
                 />
               </Tile>
-
-              {/* Receipt scan ("Say it" joins this row once voice logging, S1, exists) */}
-              <input
-                ref={fileRef}
-                type="file"
-                accept="image/*,application/pdf"
-                className="sr-only"
-                tabIndex={-1}
-                aria-hidden="true"
-                onChange={e => handleReceipt(e.target.files?.[0])}
-              />
-              <Button
-                variant="ghost-dashed"
-                className="w-full"
-                disabled={parsing}
-                aria-busy={parsing}
-                onClick={() => fileRef.current?.click()}
-              >
-                <CameraIcon />
-                {parsing ? 'Reading receipt…' : 'Scan receipt'}
-              </Button>
-              {receiptError && (
-                <p role="alert" className="text-sm font-semibold" style={{ color: REGRET }}>{receiptError}</p>
-              )}
             </div>
 
             {/* Save: pinned to the bottom on phones, in the flow on desktop */}
