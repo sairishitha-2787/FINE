@@ -1,581 +1,376 @@
-#!/usr/bin/env python3
+"""Generate 3 weeks of realistic demo spending for FINE (tracker task A2).
+
+The rows have clear patterns so Patterns, the nudge, the check-in card and the
+weekly report all have a story to tell:
+
+- Stressed or Anxious shopping on weekday nights (21:00-00:30), mostly regretted (3 of 4).
+- Celebratory or Happy dining on Friday and Saturday evenings, mostly worth it.
+- Tired food delivery after 21:00, mixed answers.
+- Bored entertainment, neutral or regretted.
+- Calm groceries on weekend mornings.
+- Transport most days, 2-3 bills and 1-2 health spends, with no answer (not discretionary).
+- The last 7 days spend about 15% less on stressed shopping than the 7 days before.
+- 3-4 discretionary spends from 1-3 days ago left unanswered for the check-in card.
+- A few planted rows that look risky (a 3 AM order, a burst of near-identical
+  orders within minutes, one amount far above the usual) for fraud_check.py.
+
+Usage:
+    python data/scripts/seed_demo.py --out seed.json
+    FINE_API=http://127.0.0.1:8000 python data/scripts/seed_demo.py --email demo@x.com --password ...
+
+Options: --weeks 3, --seed 42, --no-risk (skip the planted risky rows).
+There is no delete endpoint, so use a fresh demo account for each upload.
 """
-seed_demo.py - fill ONE demo account with ~3 weeks of realistic transactions.
 
-For demo mode and for testing Patterns, the nudge, the coach and the weekly report.
-
-Usage
------
-  # seed an account through the API (FINE_API = base URL, e.g. http://localhost:4000)
-  export FINE_API=http://localhost:4000
-  python data/scripts/seed_demo.py --email demo@fine.app --password secret
-
-  # only write the rows to a file (no network)
-  python data/scripts/seed_demo.py --out seed.json
-
-Options: --weeks 3  --seed 42  --api URL  --app-src path/to/LogScreen.jsx
-
-What it does
-------------
-  * Generates 55-70 rows (for 3 weeks) ending now, in Asia/Kolkata, amounts in rupees.
-  * Categories / moods are read from client/src/screens/LogScreen.jsx (CATEGORIES, MOODS)
-    when that file is found, so the script never invents a value the app doesn't have.
-  * POST /transactions for each row, then PATCH /transactions/{id}/reflection.
-    If the PATCH endpoint is missing (404/405/501) the reflections that could not be
-    saved are printed and B9 is flagged as needed.
-
-There is NO --clear flag: it needs a delete endpoint, which does not exist yet.
-Running the script twice on the same account duplicates the rows, so use a FRESH
-demo account each time. (Add --clear here once Dashwanth ships a delete endpoint.)
-
-Weeks are rolling 7-day blocks ending today (the last block = last 7 days). The
-"15% less stressed shopping" is between the last block and the one before it.
-"""
+from __future__ import annotations
 
 import argparse
 import json
 import os
-import re
 import sys
 import urllib.error
 import urllib.request
-from collections import Counter, defaultdict
-from datetime import datetime, timedelta, timezone
-from pathlib import Path
-import random
+from collections import Counter
+from datetime import date, datetime, time, timedelta
+from zoneinfo import ZoneInfo
 
-try:
-    from zoneinfo import ZoneInfo
+import numpy as np
 
-    TZ = ZoneInfo("Asia/Kolkata")
-except Exception:  # tzdata missing (e.g. some Windows installs)
-    TZ = timezone(timedelta(hours=5, minutes=30), "IST")
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from fine_constants import CATEGORIES, DISCRETIONARY, MOODS, REFLECTIONS, TZ  # noqa: E402
 
-# --------------------------------------------------------------------------------------
-# Vocabulary. These are the logical names used by the generator; they are mapped to the
-# exact strings found in LogScreen.jsx (CATEGORIES / MOODS) when that file is available.
-# --------------------------------------------------------------------------------------
-FOOD = "Food & Dining"
-SHOP = "Shopping"
-ENT = "Entertainment"
-GROC = "Groceries"
-TRANS = "Transport"
-BILLS = "Bills & Utilities"
-HEALTH = "Health"
-CATEGORIES = [FOOD, SHOP, ENT, GROC, TRANS, BILLS, HEALTH]
-NON_DISCRETIONARY = {TRANS, BILLS, HEALTH}
-
-STRESSED, ANXIOUS, CELEB, HAPPY, TIRED, BORED, CALM = (
-    "Stressed", "Anxious", "Celebratory", "Happy", "Tired", "Bored", "Calm",
-)
-MOODS = [STRESSED, ANXIOUS, CELEB, HAPPY, TIRED, BORED, CALM]
-
-REGRET, WORTH, NEUTRAL = "regret", "worth_it", "neutral"
+IST = ZoneInfo(TZ)
+MIN_ROWS, MAX_ROWS = 55, 70
+TRANSPORT_MOODS = ["Calm", "Tired", "Happy", "Bored", "Excited"]
 
 NOTES = {
-    "stress_shop": ["Myntra sale", "Late night Amazon scroll", "Ajio haul", "Nykaa cart",
-                    "Flipkart sale", "Impulse buy after a bad day", "Sneakers", "Retail therapy"],
-    "party_food": ["Team dinner", "Birthday treat", "Dinner with friends", "Promotion celebration",
-                   "Weekend dinner out", "Dessert run"],
-    "tired_food": ["Swiggy after late meeting", "Zomato biryani", "Too tired to cook",
-                   "Late-night Swiggy", "Dominos at 10pm"],
-    "bored_ent": ["Movie tickets", "BookMyShow", "Game top-up", "Netflix add-on",
-                  "Bowling", "Steam sale"],
-    "calm_groc": ["BigBasket order", "Weekly veggies", "D-Mart run", "Zepto restock", "Fruits + milk"],
-    "transport": ["Ola to office", "Metro top-up", "Auto to station", "Uber home",
-                  "Rapido ride", "Cab in the rain"],
-    "bills": ["Electricity bill", "Airtel broadband", "Mobile recharge", "Water bill"],
-    "health": ["Pharmacy", "Doctor consultation", "Lab tests"],
-}
-
-REFLECTION_WEIGHTS = {  # (regret, worth_it, neutral)
-    "party_food": (8, 80, 12),
-    "tired_food": (35, 35, 30),
-    "bored_ent": (40, 15, 45),
-    "calm_groc": (5, 60, 35),
+    "stressed_shopping": ["Myntra sale", "Amazon cart after a long day", "Ajio late night",
+                          "Nykaa haul", "Shoes I didn't need", "Flipkart flash deal"],
+    "happy_dining": ["Team dinner", "Birthday dinner", "Friday drinks", "Brunch with Ananya",
+                     "Toit with college friends", "Weekend biryani"],
+    "tired_delivery": ["Swiggy after late meeting", "Zomato, too tired to cook",
+                       "Late night pizza", "Swiggy dinner"],
+    "bored_fun": ["Movie tickets", "BookMyShow", "Gaming top-up", "Netflix extra screen"],
+    "groceries": ["Weekly groceries", "BigBasket order", "Zepto run", "Farmers market"],
+    "transport": ["Uber to office", "Rapido", "Metro card top-up", "Ola home"],
+    "bills": ["Electricity bill", "Phone recharge", "Wi-Fi bill"],
+    "health": ["Pharmacy", "Doctor visit"],
 }
 
 
-# --------------------------------------------------------------------------------------
-# Read CATEGORIES / MOODS from LogScreen.jsx
-# --------------------------------------------------------------------------------------
-def extract_literals(src, name):
-    m = re.search(r"\b%s\b\s*=\s*\[" % name, src)
-    if not m:
-        return None
-    i = m.end() - 1
-    depth, quote, j = 0, None, i
-    while j < len(src):
-        c = src[j]
-        if quote:
-            if c == "\\":
-                j += 1
-            elif c == quote:
-                quote = None
-        elif c in "'\"`":
-            quote = c
-        elif c == "[":
-            depth += 1
-        elif c == "]":
-            depth -= 1
-            if depth == 0:
-                break
-        j += 1
-    block = src[i:j + 1]
-    return [g[1] for g in re.findall(r"""(['"`])((?:\\.|(?!\1).)*)\1""", block)]
+class Gen:
+    """Small wrapper around a seeded NumPy generator."""
+
+    def __init__(self, seed: int):
+        self.rng = np.random.default_rng(seed)
+
+    def amount(self, lo: float, hi: float, step: int = 10) -> float:
+        return float(round(self.rng.uniform(lo, hi) / step) * step)
+
+    def choice(self, items):
+        return items[int(self.rng.integers(len(items)))]
+
+    def chance(self, p: float) -> bool:
+        return bool(self.rng.random() < p)
+
+    def minutes(self, span: int) -> int:
+        """A random offset of 0 to `span` minutes."""
+        return int(self.rng.integers(0, span + 1))
 
 
-def resolve_vocab(path):
-    ident_c = {c: c for c in CATEGORIES}
-    ident_m = {m: m for m in MOODS}
-    if not path or not Path(path).is_file():
-        print(f"WARNING: {path} not found - using built-in category/mood names. "
-              "Check them against LogScreen.jsx.", file=sys.stderr)
-        return ident_c, ident_m
-    src = Path(path).read_text(encoding="utf-8")
-    out = []
-    for const, names in (("CATEGORIES", CATEGORIES), ("MOODS", MOODS)):
-        lits = extract_literals(src, const)
-        if lits is None:
-            print(f"WARNING: could not parse {const} in {path} - using built-in names.",
-                  file=sys.stderr)
-            out.append({n: n for n in names})
-            continue
-        mapping, missing = {}, []
-        for n in names:
-            exact = [l for l in lits if l == n]
-            ci = [l for l in lits if l.lower() == n.lower()]
-            pick = (exact or ci or [None])[0]
-            if pick is None:
-                missing.append(n)
-            else:
-                mapping[n] = pick
-        if missing:
-            raise SystemExit(f"{const} in {path} has no match for {missing}.\n"
-                             f"Strings found there: {lits}\n"
-                             f"Adjust the names at the top of seed_demo.py.")
-        out.append(mapping)
-    return out[0], out[1]
+def at(day: date, hour: int, minute: int = 0, extra_minutes: int = 0) -> datetime:
+    return datetime.combine(day, time(hour, minute), IST) + timedelta(minutes=extra_minutes)
 
 
-# --------------------------------------------------------------------------------------
-# Generation
-# --------------------------------------------------------------------------------------
-def fit_total(amts, target, lo, hi):
-    s = sum(amts)
-    a = [min(hi, max(lo, round(x * target / s))) for x in amts]
-    for _ in range(100):
-        diff = target - sum(a)
-        if abs(diff) <= 10:
-            break
-        room = [i for i, x in enumerate(a) if (diff > 0 and x < hi) or (diff < 0 and x > lo)]
-        if not room:
-            break
-        step = int(diff / len(room)) or (1 if diff > 0 else -1)
-        for i in room:
-            a[i] = min(hi, max(lo, a[i] + step))
-    return a
+def row(dt: datetime, amount: float, category: str, mood: str, note: str | None,
+        reflection: str | None, tag: str) -> dict:
+    return {
+        "amount": round(float(amount), 2),
+        "category": category,
+        "mood": mood,
+        "note": note,
+        "date_time": dt.isoformat(timespec="seconds"),
+        "reflection": reflection,
+        "tag": tag,  # pattern this row belongs to; not sent to the API
+    }
 
 
-def generate(weeks, rng, now):
-    today = now.date()
-    n_days = 7 * weeks
-    days = [today - timedelta(days=n_days - 1 - i) for i in range(n_days)]
-    blocks = [days[7 * k:7 * k + 7] for k in range(weeks)]
+def maybe_note(g: Gen, key: str, p: float = 0.5) -> str | None:
+    return g.choice(NOTES[key]) if g.chance(p) else None
 
-    def midnight(d):
-        return datetime(d.year, d.month, d.day, tzinfo=TZ)
 
-    def latest(d):  # last minute-of-day (relative to d 00:00) that is safely in the past
-        return int((now - timedelta(minutes=20) - midnight(d)).total_seconds() // 60)
+def generate(weeks: int = 3, seed: int = 42, today: date | None = None,
+             now: datetime | None = None, risky: bool = True) -> list[dict]:
+    """Return demo rows, oldest first. `now` defaults to the current time in IST."""
+    g = Gen(seed)
+    now = now or datetime.now(IST)
+    today = today or now.astimezone(IST).date()
+    if now.date() != today:
+        now = datetime.combine(today, time(20, 0), IST)
+    first = today - timedelta(days=weeks * 7 - 1)
+    days = [first + timedelta(days=i) for i in range(weeks * 7)]
+    rows: list[dict] = []
 
-    def slot(d, lo, hi):
-        hi = min(hi, latest(d))
-        if hi < lo:
-            return None
-        return midnight(d) + timedelta(minutes=rng.randint(lo, hi))
-
-    def realistic(a, lo, hi):
-        r = rng.random()
-        if r < 0.35:
-            a = round(a / 50) * 50
-        elif r < 0.70:
-            a = round(a / 100) * 100 - 1
-        return int(min(hi, max(lo, a)))
-
-    def refl(tag):
-        return rng.choices([REGRET, WORTH, NEUTRAL], weights=REFLECTION_WEIGHTS[tag])[0]
-
-    def row(dt, amount, cat, mood, tag, reflection=None):
-        return {"dt": dt, "amount": int(amount), "category": cat, "mood": mood,
-                "tag": tag, "reflection": reflection, "note": None}
-
-    def make_tired(d):
-        dt = slot(d, 21 * 60, 23 * 60 + 30)
-        return dt and row(dt, realistic(rng.randint(300, 600), 300, 600), FOOD, TIRED,
-                          "tired_food", refl("tired_food"))
-
-    def make_bored(d):
-        dt = slot(d, 13 * 60, 23 * 60)
-        return dt and row(dt, realistic(rng.randint(200, 1000), 200, 1000), ENT, BORED,
-                          "bored_ent", refl("bored_ent"))
-
-    def rand_slot(lo, hi):
-        while True:
-            dt = slot(rng.choice(days), lo, hi)
-            if dt:
-                return dt
-
-    rows = []
-
-    # 1) Stressed/Anxious + Shopping, weekday nights 21:00-00:30, regret ~3 of 4.
-    stress, prev = [], None
-    for k, block in enumerate(blocks):
-        while True:
-            amts = [realistic(int(rng.triangular(900, 2500, 1500)), 900, 2500) for _ in range(4)]
-            if 5600 <= sum(amts) <= 8400:
-                break
-        if k == weeks - 1 and weeks >= 2:  # most recent week: ~15% less than the week before
-            amts = fit_total(amts, round(0.85 * sum(prev)), 900, 2500)
-        prev = amts
-        cands = [d for d in block if d.weekday() < 5 and latest(d) >= 21 * 60]
-        chosen = rng.sample(cands, min(4, len(cands)))
-        moods = [STRESSED, STRESSED, STRESSED, ANXIOUS]
-        rng.shuffle(moods)
-        for d, a, m in zip(chosen, amts, moods):
-            hi = 24 * 60 + 30 if d != block[-1] else 24 * 60 - 1  # no spill into next block
-            dt = slot(d, 21 * 60, hi)
-            stress.append(row(dt, a, SHOP, m, "stress_shop"))
-    n = len(stress)
-    n_reg = round(0.75 * n)
-    reflections = [REGRET] * n_reg + [(NEUTRAL, WORTH)[i % 2] for i in range(n - n_reg)]
-    rng.shuffle(reflections)
-    for r, f in zip(stress, reflections):
-        r["reflection"] = f
-    rows += stress
-
-    # 2) Celebratory/Happy + Food & Dining on Fri/Sat evenings.
-    toggle = rng.randint(0, 1)
-    for block in blocks:
-        for d in block:
-            if d.weekday() in (4, 5):
-                dt = slot(d, 18 * 60 + 30, 21 * 60 + 30)
-                if dt:
-                    mood = (CELEB, HAPPY)[toggle % 2]
-                    toggle += 1
-                    rows.append(row(dt, realistic(rng.randint(600, 2200), 600, 2200), FOOD, mood,
-                                    "party_food", refl("party_food")))
-
-    # 3) Tired + delivery after 21:00 (2/week, +1 in one week per 3 weeks).
-    extra = set(rng.sample(range(weeks), min(weeks, max(1, weeks // 3))))
-    for k, block in enumerate(blocks):
-        need = 2 + (1 if k in extra else 0)
-        for d in rng.sample(block, len(block)):
-            if need == 0:
-                break
-            r = make_tired(d)
-            if r:
-                rows.append(r)
-                need -= 1
-
-    # 4) Bored + Entertainment (2/week, +1 in one week per 3 weeks).
-    extra = set(rng.sample(range(weeks), min(weeks, max(1, weeks // 3))))
-    for k, block in enumerate(blocks):
-        need = 2 + (1 if k in extra else 0)
-        for d in rng.sample(block, len(block)):
-            if need == 0:
-                break
-            r = make_bored(d)
-            if r:
-                rows.append(r)
-                need -= 1
-
-    # 5) Calm + Groceries on weekend mornings.
-    for block in blocks:
-        sat = [d for d in block if d.weekday() == 5][0]
-        sun = [d for d in block if d.weekday() == 6][0]
-        for d in [sat] + ([sun] if rng.random() < 0.5 else []):
-            dt = slot(d, 8 * 60, 11 * 60 + 30)
-            if dt:
-                rows.append(row(dt, realistic(rng.randint(500, 1500), 500, 1500), GROC, CALM,
-                                "calm_groc", refl("calm_groc")))
-
-    # 6) Non-discretionary, no reflection.
-    def add_transport(d):
-        if d.weekday() < 5:
-            lo, hi = rng.choice([(8 * 60, 9 * 60 + 45), (17 * 60 + 45, 20 * 60 + 30)])
+    # Stressed/Anxious shopping on weekday nights, 4 per 7-day window, newest window
+    # about 15% cheaper than the one before it.
+    windows = [days[max(0, len(days) - 7 * (k + 1)):len(days) - 7 * k] for k in range(weeks)][::-1]
+    base_amounts = [g.amount(1100, 2500) for _ in range(4)]
+    stressed_count = 0
+    for w, window in enumerate(windows):
+        weekdays = [d for d in window if d.weekday() < 5 and d < today]
+        picks = sorted(g.rng.choice(len(weekdays), size=min(4, len(weekdays)), replace=False))
+        if w == len(windows) - 1:
+            amounts = [round(a * 0.85 / 10) * 10 for a in base_amounts][:len(picks)]
+        elif w == len(windows) - 2:
+            amounts = base_amounts[:len(picks)]
         else:
-            lo, hi = 10 * 60, 21 * 60
-        dt = slot(d, lo, hi)
-        if dt:
-            rows.append(row(dt, realistic(rng.randint(80, 400), 80, 400), TRANS,
-                            rng.choices([CALM, TIRED], weights=[60, 40])[0], "transport"))
-            return True
-        return False
+            amounts = [g.amount(900, 2500) for _ in picks]
+        for i, p in enumerate(picks):
+            dt = at(weekdays[p], 21, 0, g.minutes(210))  # 21:00 to 00:30
+            reflection = "regret"  # evened out to about 3 of 4 in spread_answers()
+            mood = "Anxious" if stressed_count % 4 == 3 else "Stressed"
+            stressed_count += 1
+            rows.append(row(dt, amounts[i], "Shopping", mood,
+                            maybe_note(g, "stressed_shopping", 0.7), reflection, "stressed_shopping"))
 
     for d in days:
-        if rng.random() < (0.9 if d.weekday() < 5 else 0.45):
-            add_transport(d)
+        if d > today:
+            continue
+        wd = d.weekday()
+        # Celebratory or Happy dining, Friday and Saturday evenings.
+        if wd in (4, 5) and g.chance(0.85):
+            rows.append(row(at(d, 19, 0, g.minutes(210)), g.amount(600, 2200),
+                            "Food & Dining", g.choice(["Celebratory", "Happy"]),
+                            maybe_note(g, "happy_dining", 0.7),
+                            "worth_it", "happy_dining"))
+        # Calm groceries on weekend mornings.
+        if wd == 6 or (wd == 5 and g.chance(0.3)):
+            rows.append(row(at(d, 9, 0, g.minutes(150)), g.amount(500, 1500),
+                            "Groceries", "Calm", maybe_note(g, "groceries"),
+                            "worth_it" if g.chance(0.8) else "neutral", "groceries"))
+        # Transport most days, never answered.
+        if g.chance(0.55):
+            rows.append(row(at(d, 8, 0, g.minutes(660)), g.amount(80, 400),
+                            "Transport", g.choice(TRANSPORT_MOODS),
+                            maybe_note(g, "transport", 0.4), None, "transport"))
 
-    n_bills = weeks if weeks < 3 else rng.randint(2, 3) * (weeks // 3)
-    bill_types = [("Electricity bill", 600, 2200), ("Airtel broadband", 500, 1200),
-                  ("Mobile recharge", 199, 799), ("Water bill", 150, 500)]
-    for i in range(n_bills):
-        _, lo, hi = bill_types[i % len(bill_types)]
-        rows.append(row(rand_slot(9 * 60, 20 * 60), realistic(rng.randint(lo, hi), lo, hi),
-                        BILLS, CALM, "bills"))
-    n_health = 1 if weeks < 3 else rng.randint(1, 2) * (weeks // 3)
-    health_types = [(150, 900), (400, 1200), (500, 1800)]
-    for i in range(n_health):
-        lo, hi = health_types[i % len(health_types)]
-        rows.append(row(rand_slot(9 * 60, 20 * 60), realistic(rng.randint(lo, hi), lo, hi),
-                        HEALTH, rng.choice([CALM, TIRED]), "health"))
+    # Tired delivery after 21:00 (about 1.5 a week) and bored entertainment
+    # (about 1.5 a week), on fixed counts so no seed lets them outnumber the
+    # stressed shopping story.
+    past = [d for d in days if d < today]
+    for d in sorted(g.rng.choice(past, size=int(1.5 * weeks), replace=False)):
+        rows.append(row(at(d, 21, 0, g.minutes(120)), g.amount(300, 600),
+                        "Food & Dining", "Tired", maybe_note(g, "tired_delivery", 0.6),
+                        g.choice(["worth_it", "neutral", "regret"]), "tired_delivery"))
+    for d in sorted(g.rng.choice(past, size=int(1.5 * weeks), replace=False)):
+        rows.append(row(at(d, 15, 0, g.minutes(420)), g.amount(200, 1000),
+                        "Entertainment", "Bored", maybe_note(g, "bored_fun"),
+                        g.choice(["neutral", "regret", "regret"]), "bored_fun"))
 
-    # 7) Leave 3-4 discretionary rows from 1-3 days ago un-reflected (dashboard check-in card).
-    want = rng.choice([3, 4])
-    cand = [r for r in rows if r["category"] not in NON_DISCRETIONARY
-            and r["tag"] != "stress_shop" and 1 <= (today - r["dt"].date()).days <= 3]
-    rng.shuffle(cand)
-    chosen, seen = [], set()
-    for r in cand:
-        if r["tag"] not in seen and len(chosen) < want:
-            chosen.append(r)
-            seen.add(r["tag"])
-    for r in cand:
-        if len(chosen) < want and all(r is not c for c in chosen):
-            chosen.append(r)
-    while len(chosen) < want:
-        r = rng.choice([make_tired, make_bored])(today - timedelta(days=rng.randint(1, 3)))
-        if r:
-            rows.append(r)
-            chosen.append(r)
-    for r in chosen:
-        r["reflection"] = None
-        r["pending"] = True
+    # Bills (2-3) and health (1-2), not discretionary, no answer.
+    for _ in range(int(g.rng.integers(2, 4))):
+        d = g.choice(days[:-1])
+        rows.append(row(at(d, 10, 0, g.minutes(480)), g.amount(300, 2400),
+                        "Bills & Utilities", "Calm", g.choice(NOTES["bills"]), None, "bills"))
+    for _ in range(int(g.rng.integers(1, 3))):
+        d = g.choice(days[:-1])
+        rows.append(row(at(d, 11, 0, g.minutes(420)), g.amount(150, 1200),
+                        "Health", g.choice(["Anxious", "Tired"]), g.choice(NOTES["health"]),
+                        None, "health"))
 
-    # 8) Keep the total in range by adding / dropping commute rows.
-    lo_n, hi_n = round(55 * weeks / 3), round(70 * weeks / 3)
-    while len(rows) < lo_n:
-        add_transport(rng.choice(days))
-    while len(rows) > hi_n:
-        t = [r for r in rows if r["tag"] == "transport"]
-        if not t:
-            break
-        rows.remove(rng.choice(t))
+    if risky:
+        rows.extend(planted_risk_rows(today))
 
-    # 9) Short notes on about half of the rows.
-    for r in rng.sample(rows, round(0.5 * len(rows))):
-        r["note"] = rng.choice(NOTES[r["tag"]])
-
-    rows.sort(key=lambda r: r["dt"])
+    rows = [r for r in rows if datetime.fromisoformat(r["date_time"]) <= now]
+    rows = leave_check_ins_open(g, rows, now)
+    spread_answers(rows)
+    rows = fit_row_count(g, rows, days, today)
+    rows.sort(key=lambda r: r["date_time"])
     return rows
 
 
-# --------------------------------------------------------------------------------------
-# Self-check + summary
-# --------------------------------------------------------------------------------------
-def validate(rows, weeks, now):
-    lo_n, hi_n = round(55 * weeks / 3), round(70 * weeks / 3)
-    assert lo_n <= len(rows) <= hi_n, f"{len(rows)} rows outside {lo_n}-{hi_n}"
-    assert all(r["category"] in CATEGORIES and r["mood"] in MOODS for r in rows)
-    assert all(r["dt"] <= now for r in rows), "row in the future"
+def planted_risk_rows(today: date) -> list[dict]:
+    """Rows that a basic fraud-risk check should flag. Answered, so they don't
+    crowd the check-in card, and not Stressed, so they don't skew the regret story."""
+    d5, d9, d12 = (today - timedelta(days=n) for n in (5, 9, 12))
+    return [
+        row(at(d5, 3, 12), 1899, "Shopping", "Anxious", "Late night app order", "regret", "risk_odd_hour"),
+        row(at(d9, 14, 2), 499, "Shopping", "Bored", "Same card, 3 orders", "neutral", "risk_burst"),
+        row(at(d9, 14, 5), 499, "Shopping", "Bored", None, "neutral", "risk_burst"),
+        row(at(d9, 14, 7), 650, "Shopping", "Bored", None, "neutral", "risk_burst"),
+        row(at(d12, 13, 40), 9999, "Shopping", "Happy", "Phone upgrade", "worth_it", "risk_outlier"),
+    ]
+
+
+def leave_check_ins_open(g: Gen, rows: list[dict], now: datetime) -> list[dict]:
+    """Make sure 3-4 discretionary rows from 1-3 days ago are unanswered, and
+    clear answers on anything newer than a day (too new to have been asked)."""
+    def age_hours(r):
+        return (now - datetime.fromisoformat(r["date_time"])).total_seconds() / 3600
+
     for r in rows:
-        if r["category"] in NON_DISCRETIONARY:
-            assert r["reflection"] is None
-    pend = [r for r in rows if r.get("pending")]
-    assert 3 <= len(pend) <= 4, f"{len(pend)} pending rows"
-    assert all(1 <= (now.date() - r["dt"].date()).days <= 3 for r in pend)
-    unreflected = [r for r in rows if r["category"] not in NON_DISCRETIONARY and r["reflection"] is None]
-    assert len(unreflected) == len(pend), "unexpected un-reflected discretionary rows"
+        if r["category"] in DISCRETIONARY and age_hours(r) < 24:
+            r["reflection"] = None
+
+    window = [r for r in rows if r["category"] in DISCRETIONARY and 24 <= age_hours(r) <= 72
+              and not r["tag"].startswith("risk")]
+    fillers = [("Food & Dining", "Tired", "tired_delivery", 300, 600, 21),
+               ("Personal Care", "Happy", None, 400, 1500, 17),
+               ("Shopping", "Bored", "stressed_shopping", 500, 1200, 16),
+               ("Entertainment", "Bored", "bored_fun", 200, 800, 19)]
+    i = 0
+    while len(window) < 3:
+        cat, mood, note_key, lo, hi, hour = fillers[i % len(fillers)]
+        day = (now - timedelta(hours=30 + 12 * i)).date()
+        dt = at(day, hour, 0, g.minutes(60))
+        if not 24 <= (now - dt).total_seconds() / 3600 <= 72:
+            dt = now - timedelta(hours=30 + 10 * i)
+        new = row(dt, g.amount(lo, hi), cat, mood,
+                  maybe_note(g, note_key) if note_key else "Salon", None, "check_in")
+        rows.append(new)
+        window.append(new)
+        i += 1
+
+    window.sort(key=lambda r: r["date_time"], reverse=True)
+    for k, r in enumerate(window):
+        r["reflection"] = None if k < 4 else (r["reflection"] or "neutral")
+    return rows
 
 
-def weekly_stress_totals(rows, weeks, now):
-    start = now.date() - timedelta(days=7 * weeks - 1)
-    tot = defaultdict(int)
-    for r in rows:
-        if r["category"] == SHOP and r["mood"] in (STRESSED, ANXIOUS):
-            tot[min(weeks - 1, (r["dt"].date() - start).days // 7)] += r["amount"]
-    return [tot[k] for k in range(weeks)]
+def spread(rows: list[dict], main: str, other: str, share: float) -> None:
+    """Give about `share` of `rows` the answer `main` and the rest `other`, oldest
+    first, with the `other` answers spread out rather than bunched at one end."""
+    rows = sorted(rows, key=lambda r: r["date_time"])
+    n = len(rows)
+    hits = int(n * share + 0.5)
+    for i, r in enumerate(rows):
+        r["reflection"] = main if (i + 1) * hits // n > i * hits // n else other
 
 
-def summarize(rows, weeks, now):
-    print(f"\n=== Summary: {len(rows)} transactions, "
-          f"{rows[0]['dt'].date()} -> {rows[-1]['dt'].date()} (Asia/Kolkata) ===")
-    print("\nRows per category:")
-    for k, v in Counter(r["category"] for r in rows).most_common():
-        print(f"  {k:<20}{v:>3}")
-    print("\nRows per mood:")
-    for k, v in Counter(r["mood"] for r in rows).most_common():
-        print(f"  {k:<20}{v:>3}")
-
-    ss = [r for r in rows if r["mood"] == STRESSED and r["category"] == SHOP and r["reflection"]]
-    reg = sum(r["reflection"] == REGRET for r in ss)
-    print(f"\nRegret rate, Stressed + Shopping: {reg}/{len(ss)} = "
-          f"{(100 * reg / len(ss)) if ss else 0:.0f}%")
-    sa = [r for r in rows if r["mood"] in (STRESSED, ANXIOUS) and r["category"] == SHOP and r["reflection"]]
-    reg = sum(r["reflection"] == REGRET for r in sa)
-    print(f"Regret rate, Stressed/Anxious + Shopping: {reg}/{len(sa)} = "
-          f"{(100 * reg / len(sa)) if sa else 0:.0f}%")
-
-    tot = weekly_stress_totals(rows, weeks, now)
-    print("\nStressed/Anxious shopping spend per week (oldest -> latest): "
-          + ", ".join(f"Rs {t:,}" for t in tot))
-    if weeks >= 2 and tot[-2]:
-        print(f"  latest week vs week before: {100 * (tot[-1] / tot[-2] - 1):+.0f}%")
-
-    disc = [r for r in rows if r["category"] not in NON_DISCRETIONARY]
-    by_count, by_spend = Counter(), Counter()
-    for r in disc:
-        by_count[(r["mood"], r["category"])] += 1
-        by_spend[(r["mood"], r["category"])] += r["amount"]
-    top_c, top_s = by_count.most_common(1)[0][0], by_spend.most_common(1)[0][0]
-    print(f"\nTop trigger by count: {top_c[0]} -> {top_c[1]} ({by_count[top_c]} rows); "
-          f"by spend: {top_s[0]} -> {top_s[1]} (Rs {by_spend[top_s]:,})")
-    if top_c != (STRESSED, SHOP) or top_s != (STRESSED, SHOP):
-        print("  WARNING: Stressed -> Shopping is not the top trigger on both measures.")
-
-    pend = [r for r in rows if r.get("pending")]
-    print(f"\nCheck-in card rows (reflection = null): {len(pend)}")
-    for r in pend:
-        print(f"  {r['dt']:%a %d %b %H:%M}  Rs {r['amount']:>5}  {r['category']} / {r['mood']}")
+def spread_answers(rows: list[dict]) -> None:
+    """Pin the headline patterns down so every seed tells the same story."""
+    answered = [r for r in rows if r["reflection"]]
+    spread([r for r in answered if r["tag"] == "stressed_shopping" and r["mood"] == "Stressed"],
+           "regret", "neutral", 0.75)
+    for r in answered:
+        if r["tag"] == "stressed_shopping" and r["mood"] == "Anxious":
+            r["reflection"] = "regret"
+    spread([r for r in answered if r["tag"] == "happy_dining"], "worth_it", "neutral", 0.8)
 
 
-# --------------------------------------------------------------------------------------
-# API
-# --------------------------------------------------------------------------------------
-def http(method, url, body=None, token=None):
-    headers = {"Content-Type": "application/json", "Accept": "application/json"}
-    if token:
-        headers["Authorization"] = f"Bearer {token}"
+def fit_row_count(g: Gen, rows: list[dict], days: list[date], today: date) -> list[dict]:
+    """Keep the total between 55 and 70 by adding or dropping transport rows."""
+    while len(rows) < MIN_ROWS:
+        d = g.choice([x for x in days if x < today])
+        rows.append(row(at(d, 8, 0, g.minutes(660)), g.amount(80, 400), "Transport",
+                        g.choice(TRANSPORT_MOODS), maybe_note(g, "transport", 0.4),
+                        None, "transport"))
+    transport = [i for i, r in enumerate(rows) if r["tag"] == "transport"]
+    drop = set()
+    while len(rows) - len(drop) > MAX_ROWS and transport:
+        drop.add(transport.pop(int(g.rng.integers(len(transport)))))
+    return [r for i, r in enumerate(rows) if i not in drop]
+
+
+# ─── Summary ──────────────────────────────────────────────────────────────────
+
+def summary(rows: list[dict]) -> str:
+    cats = Counter(r["category"] for r in rows)
+    moods = Counter(r["mood"] for r in rows)
+    ss = [r for r in rows if r["mood"] == "Stressed" and r["category"] == "Shopping" and r["reflection"]]
+    regret = sum(r["reflection"] == "regret" for r in ss)
+    lines = [f"{len(rows)} rows", "By category:"]
+    lines += [f"  {c:<18} {n}" for c, n in cats.most_common()]
+    lines.append("By mood:")
+    lines += [f"  {m:<18} {n}" for m, n in moods.most_common()]
+    rate = f"{regret / len(ss):.0%}" if ss else "n/a"
+    lines.append(f"Stressed + Shopping regret rate: {rate} ({regret} of {len(ss)} answered)")
+    open_count = sum(1 for r in rows if r["category"] in DISCRETIONARY and r["reflection"] is None)
+    lines.append(f"Unanswered discretionary rows: {open_count} (the check-in card asks about those over a day old)")
+    return "\n".join(lines)
+
+
+# ─── Upload ───────────────────────────────────────────────────────────────────
+
+def _request(method: str, url: str, token: str | None = None, body: dict | None = None):
     data = json.dumps(body).encode() if body is not None else None
-    req = urllib.request.Request(url, data=data, method=method, headers=headers)
-    try:
-        with urllib.request.urlopen(req, timeout=30) as resp:
-            status, raw = resp.status, resp.read().decode(errors="replace")
-    except urllib.error.HTTPError as e:
-        status, raw = e.code, e.read().decode(errors="replace")
-    except urllib.error.URLError as e:
-        raise SystemExit(f"Cannot reach {url}: {e.reason}")
-    try:
-        return status, json.loads(raw) if raw.strip() else {}
-    except ValueError:
-        return status, {"raw": raw[:300]}
+    req = urllib.request.Request(url, data=data, method=method)
+    req.add_header("Content-Type", "application/json")
+    if token:
+        req.add_header("Authorization", f"Bearer {token}")
+    with urllib.request.urlopen(req, timeout=30) as res:
+        return json.loads(res.read() or b"null")
 
 
-def dig(d, keys):
-    """Find the first of `keys` at the top level or one level down (data / transaction)."""
-    if not isinstance(d, dict):
-        return None
-    for scope in (d, d.get("data"), d.get("transaction")):
-        if isinstance(scope, dict):
-            for k in keys:
-                if scope.get(k) is not None:
-                    return scope[k]
-    return None
+def _key(amount, category, date_time) -> tuple:
+    return (round(float(amount), 2), category,
+            datetime.fromisoformat(date_time.replace("Z", "+00:00")).timestamp())
 
 
-def seed_via_api(api, email, password, payloads):
-    api = api.rstrip("/")
-    status, resp = http("POST", f"{api}/auth/login", {"email": email, "password": password})
-    token = dig(resp, ["token", "access_token", "accessToken", "jwt"])
-    if status >= 300 or not token:
-        raise SystemExit(f"Login failed ({status}): {resp}")
-    print(f"Logged in as {email}. Inserting {len(payloads)} transactions...")
+def upload(rows: list[dict], api: str, email: str, password: str) -> None:
+    login = _request("POST", f"{api}/auth/login", body={"email": email, "password": password})
+    token = (login or {}).get("access_token")
+    if not token:
+        sys.exit(f"Login failed: {login}")
 
-    created, failed_inserts, unsaved = 0, [], []
-    reflection_ok = True
-    for i, (body, reflection) in enumerate(payloads, 1):
-        status, resp = http("POST", f"{api}/transactions", body, token)
-        tid = dig(resp, ["id", "_id", "transaction_id"])
-        if status >= 300 or tid is None:
-            if status == 401:
-                raise SystemExit("Got 401 while inserting - token rejected.")
-            failed_inserts.append((body, status, resp))
-            print(f"  ! row {i} failed ({status}): {resp}")
+    for i, r in enumerate(rows, 1):
+        payload = {k: r[k] for k in ("amount", "category", "mood", "note", "date_time")}
+        _request("POST", f"{api}/transactions", token, payload)
+        print(f"\rAdded {i} of {len(rows)}", end="", flush=True)
+    print()
+
+    # POST /transactions doesn't return the new id, so match rows back by
+    # amount, category and time to set their reflections.
+    saved = _request("GET", f"{api}/transactions", token).get("transactions", [])
+    ids = {}
+    for t in saved:
+        ids.setdefault(_key(t["amount"], t["category"], t["date_time"]), []).append(t["id"])
+
+    wanted = [r for r in rows if r["reflection"]]
+    saved_count = 0
+    for r in wanted:
+        matches = ids.get(_key(r["amount"], r["category"], r["date_time"]))
+        if not matches:
             continue
-        created += 1
-        if reflection:
-            if reflection_ok:
-                status, resp = http("PATCH", f"{api}/transactions/{tid}/reflection",
-                                    {"reflection": reflection}, token)
-                if status in (404, 405, 501):
-                    reflection_ok = False
-                    unsaved.append((tid, body, reflection))
-                elif status >= 300:
-                    print(f"  ! reflection for {tid} failed ({status}): {resp}")
-                    unsaved.append((tid, body, reflection))
-            else:
-                unsaved.append((tid, body, reflection))
-        if i % 10 == 0:
-            print(f"  {i}/{len(payloads)}")
-
-    print(f"\nInserted {created}/{len(payloads)} transactions.")
-    if failed_inserts:
-        print(f"{len(failed_inserts)} inserts failed (see ! lines above).")
-    if unsaved:
-        print(f"\n{len(unsaved)} reflections could NOT be saved:")
-        for tid, body, refl in unsaved:
-            print(f"  id={tid}  {body['date_time']}  Rs {body['amount']}  "
-                  f"{body['category']} / {body['mood']}  ->  {refl}")
-        if not reflection_ok:
-            print("\nPATCH /transactions/{id}/reflection returned 404/405/501: the endpoint "
-                  "isn't there yet. B9 is needed before Patterns, the nudge and the coach "
-                  "will have reflection data.")
-    else:
-        print("All reflections saved.")
-    print("\nNote: there is no delete endpoint, so re-running on this account duplicates "
-          "the rows. Use a fresh demo account.")
+        try:
+            _request("PATCH", f"{api}/transactions/{matches.pop()}/reflection", token,
+                     {"reflection": r["reflection"]})
+            saved_count += 1
+        except urllib.error.HTTPError as err:
+            if err.code in (404, 405):
+                print("The reflection endpoint isn't there yet (needs Dashwanth's B9).")
+                break
+            raise
+    if saved_count < len(wanted):
+        print(f"{len(wanted) - saved_count} of {len(wanted)} reflections could not be saved.")
 
 
-# --------------------------------------------------------------------------------------
-def main():
-    ap = argparse.ArgumentParser(description="Seed a demo account with realistic transactions.")
-    ap.add_argument("--email")
-    ap.add_argument("--password", default=os.environ.get("DEMO_PASSWORD"))
-    ap.add_argument("--out", help="write the rows to this JSON file (no API calls unless --email is given)")
-    ap.add_argument("--weeks", type=int, default=3)
-    ap.add_argument("--seed", type=int, default=42)
-    ap.add_argument("--api", default=os.environ.get("FINE_API"), help="API base URL (default: $FINE_API)")
-    ap.add_argument("--app-src", default=str(Path(__file__).resolve().parents[2]
-                                              / "client/src/screens/LogScreen.jsx"))
-    args = ap.parse_args()
+def main(argv: list[str] | None = None) -> None:
+    p = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
+    p.add_argument("--out", help="write rows to this JSON file instead of uploading")
+    p.add_argument("--email")
+    p.add_argument("--password")
+    p.add_argument("--weeks", type=int, default=3)
+    p.add_argument("--seed", type=int, default=42)
+    p.add_argument("--no-risk", action="store_true", help="leave out the planted risky rows")
+    args = p.parse_args(argv)
 
-    use_api = bool(args.email)
-    if not use_api and not args.out:
-        ap.error("give --email and --password to seed an account, or --out seed.json to write a file")
-    if use_api and not args.password:
-        ap.error("--password is required with --email")
-    if use_api and not args.api:
-        ap.error("set FINE_API or pass --api")
-    if args.weeks < 1:
-        ap.error("--weeks must be >= 1")
+    if not args.out and not (args.email and args.password):
+        p.error("give --out, or --email and --password to upload")
 
-    cat_map, mood_map = resolve_vocab(args.app_src)
-    rng = random.Random(args.seed)
-    now = datetime.now(TZ).replace(second=0, microsecond=0)
-
-    rows = generate(args.weeks, rng, now)
-    validate(rows, args.weeks, now)
-
-    out_rows = []
+    rows = generate(weeks=args.weeks, seed=args.seed, risky=not args.no_risk)
     for r in rows:
-        o = {"amount": r["amount"], "category": cat_map[r["category"]], "mood": mood_map[r["mood"]]}
-        if r["note"]:
-            o["note"] = r["note"]
-        o["date_time"] = r["dt"].isoformat()
-        o["reflection"] = r["reflection"]
-        out_rows.append(o)
+        assert r["category"] in CATEGORIES and r["mood"] in MOODS
+        assert r["reflection"] in (None, *REFLECTIONS)
 
     if args.out:
-        Path(args.out).write_text(json.dumps(out_rows, indent=2, ensure_ascii=False), encoding="utf-8")
-        print(f"Wrote {len(out_rows)} rows to {args.out}")
-
-    summarize(rows, args.weeks, now)
-
-    if use_api:
-        print()
-        payloads = [({k: v for k, v in o.items() if k != "reflection"}, o["reflection"]) for o in out_rows]
-        seed_via_api(args.api, args.email, args.password, payloads)
+        with open(args.out, "w") as f:
+            json.dump(rows, f, indent=2, ensure_ascii=False)
+        print(f"Wrote {args.out}")
+    if args.email and args.password:
+        upload(rows, os.getenv("FINE_API", "http://127.0.0.1:8000").rstrip("/"),
+               args.email, args.password)
+    print(summary(rows))
 
 
 if __name__ == "__main__":
