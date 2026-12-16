@@ -69,6 +69,8 @@ DISCRETIONARY_CATEGORIES = {
     "Personal Care", "Gifts", "Other", "Groceries",
 }
 
+ALLOWED_REFLECTIONS = ("worth_it", "neutral", "regret")
+
 
 class SignupRequest(BaseModel):
     name: str = Field(..., min_length=1)
@@ -249,6 +251,41 @@ async def get_transactions(
         # Step 3: Return the transactions
         return {"transactions": transactions.data}
 
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+class ReflectionRequest(BaseModel):
+    reflection: str | None = None
+
+    @field_validator("reflection")
+    @classmethod
+    def validate_reflection(cls, v: str | None) -> str | None:
+        if v is not None and v not in ALLOWED_REFLECTIONS:
+            raise ValueError(f"Invalid reflection '{v}'. Must be one of: {', '.join(ALLOWED_REFLECTIONS)}")
+        return v
+
+
+@app.patch("/transactions/{transaction_id}/reflection")
+async def update_transaction_reflection(
+    transaction_id: str,
+    request: ReflectionRequest,
+    current_user=Depends(get_current_user),
+    db: Client = Depends(get_user_client),
+):
+    try:
+        res = (
+            db.table("transactions")
+            .update({"reflection": request.reflection})
+            .eq("id", transaction_id)
+            .eq("user_id", current_user.id)
+            .execute()
+        )
+        if not res.data:
+            raise HTTPException(status_code=404, detail="Transaction not found")
+        return {"message": "Reflection updated", "transaction": res.data[0]}
     except HTTPException:
         raise
     except Exception as e:

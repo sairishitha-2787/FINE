@@ -52,6 +52,16 @@ export const api = {
       body: JSON.stringify(data)
     }).then(handleResponse),
 
+  updateReflection: (transactionId, reflection) =>
+    fetch(`${API_URL}/transactions/${transactionId}/reflection`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({ reflection })
+    }).then(handleResponse),
+
   checkNudge: (mood, category) =>
     fetch(`${API_URL}/nudge/check`, {
       method: 'POST',

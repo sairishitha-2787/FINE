@@ -23,9 +23,13 @@ CREATE TABLE IF NOT EXISTS public.transactions (
     category TEXT NOT NULL,
     mood TEXT NOT NULL,
     note TEXT,
+    reflection TEXT CHECK (reflection IN ('worth_it', 'neutral', 'regret')),
     date_time TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE public.transactions
+    ADD COLUMN IF NOT EXISTS reflection TEXT CHECK (reflection IN ('worth_it', 'neutral', 'regret'));
 
 CREATE INDEX IF NOT EXISTS idx_transactions_user_date
     ON public.transactions (user_id, date_time DESC);
@@ -63,4 +67,10 @@ CREATE POLICY "Users can view own transactions"
 DROP POLICY IF EXISTS "Users can insert own transactions" ON public.transactions;
 CREATE POLICY "Users can insert own transactions"
     ON public.transactions FOR INSERT TO authenticated
+    WITH CHECK (auth.uid() = user_id);
+
+DROP POLICY IF EXISTS "Users can update own transactions" ON public.transactions;
+CREATE POLICY "Users can update own transactions"
+    ON public.transactions FOR UPDATE TO authenticated
+    USING (auth.uid() = user_id)
     WITH CHECK (auth.uid() = user_id);
