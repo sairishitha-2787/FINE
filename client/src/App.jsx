@@ -9,6 +9,8 @@ import TransactionsScreen from './screens/TransactionsScreen'
 import PatternsScreen from './screens/PatternsScreen'
 import WeeklyReportScreen from './screens/WeeklyReportScreen'
 import SettingsScreen from './screens/SettingsScreen'
+import AppShell from './components/ui/AppShell'
+import CastScreen from './screens/dev/CastScreen' // DEV ONLY: remove before demo
 
 function ProtectedRoute({ children }) {
   const token = localStorage.getItem('token')
@@ -28,12 +30,16 @@ function App() {
         <Route path="/login" element={<PublicAuthRoute><LoginScreen /></PublicAuthRoute>} />
         <Route path="/signup" element={<PublicAuthRoute><SignupScreen /></PublicAuthRoute>} />
         <Route path="/onboarding" element={<ProtectedRoute><OnboardingScreen /></ProtectedRoute>} />
-        <Route path="/dashboard"     element={<ProtectedRoute><DashboardScreen /></ProtectedRoute>} />
-        <Route path="/log"           element={<ProtectedRoute><LogScreen /></ProtectedRoute>} />
-        <Route path="/transactions"  element={<ProtectedRoute><TransactionsScreen /></ProtectedRoute>} />
-        <Route path="/patterns"      element={<ProtectedRoute><PatternsScreen /></ProtectedRoute>} />
-        <Route path="/weekly-report"  element={<ProtectedRoute><WeeklyReportScreen /></ProtectedRoute>} />
-        <Route path="/settings"      element={<ProtectedRoute><SettingsScreen /></ProtectedRoute>} />
+        {/* Logged-in screens share the AppShell (bottom TabBar on phones, sidebar from 768px) */}
+        <Route element={<ProtectedRoute><AppShell /></ProtectedRoute>}>
+          <Route path="/dashboard"     element={<DashboardScreen />} />
+          <Route path="/log"           element={<LogScreen />} />
+          <Route path="/transactions"  element={<TransactionsScreen />} />
+          <Route path="/patterns"      element={<PatternsScreen />} />
+          <Route path="/weekly-report" element={<WeeklyReportScreen />} />
+          <Route path="/settings"      element={<SettingsScreen />} />
+        </Route>
+        <Route path="/dev/cast" element={<CastScreen />} /> {/* DEV ONLY: remove before demo */}
       </Routes>
     </BrowserRouter>
   )

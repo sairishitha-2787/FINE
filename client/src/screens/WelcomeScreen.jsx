@@ -1,5 +1,6 @@
 import { useNavigate } from 'react-router-dom'
 import { useRef, useCallback } from 'react'
+import Wordmark from '../components/ui/Wordmark'
 import {
   motion,
   useMotionValue,
@@ -53,11 +54,11 @@ function FINEHeroVisual() {
 
   // Mood pixel elements
   const moodElements = [
-    { char: '⚡', color: '#ea6890', size: '32px', top: '4%',  left: '4%',  duration: 3.5, delay: 0   },
-    { char: '★', color: '#efe3ff', size: '28px', top: '2%',  left: '74%', duration: 4,   delay: 0.5 },
-    { char: '☽', color: '#a89bc4', size: '30px', top: '72%', left: '2%',  duration: 5,   delay: 1   },
-    { char: '!', color: '#ea6890', size: '36px', top: '42%', left: '88%', duration: 3,   delay: 1.5 },
-    { char: '▼', color: '#292451', size: '28px', top: '78%', left: '78%', duration: 4.5, delay: 0.8 },
+    { char: '⚡', color: 'var(--color-primary)', size: '32px', top: '4%',  left: '4%',  duration: 3.5, delay: 0   },
+    { char: '★', color: 'var(--color-ink)', size: '28px', top: '2%',  left: '74%', duration: 4,   delay: 0.5 },
+    { char: '☽', color: 'var(--color-muted)', size: '30px', top: '72%', left: '2%',  duration: 5,   delay: 1   },
+    { char: '!', color: 'var(--color-primary)', size: '36px', top: '42%', left: '88%', duration: 3,   delay: 1.5 },
+    { char: '▼', color: 'var(--color-line)', size: '28px', top: '78%', left: '78%', duration: 4.5, delay: 0.8 },
   ]
 
   // Connection lines from mood elements to graph points
@@ -91,7 +92,7 @@ function FINEHeroVisual() {
           transform: 'translate(-50%, -50%)',
           width: '200px', height: '200px',
           borderRadius: '50%',
-          background: 'radial-gradient(circle, rgba(168,155,196,0.2), transparent)',
+          background: 'radial-gradient(circle, rgba(107,100,120,0.2), transparent)',
           filter: 'blur(40px)',
           zIndex: 0,
           pointerEvents: 'none',
@@ -105,8 +106,8 @@ function FINEHeroVisual() {
       >
         <defs>
           <linearGradient id="lineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-            <stop offset="0%"   stopColor="#ea6890" />
-            <stop offset="100%" stopColor="#a89bc4" />
+            <stop offset="0%"   stopColor="#3B2559" />
+            <stop offset="100%" stopColor="#6B6478" />
           </linearGradient>
         </defs>
         {connectionLines.map((line, i) => (
@@ -114,7 +115,7 @@ function FINEHeroVisual() {
             key={i}
             x1={line.x1} y1={line.y1}
             x2={line.x2} y2={line.y2}
-            stroke="#a89bc4"
+            stroke="#6B6478"
             strokeWidth="1"
             strokeOpacity="0.3"
             strokeDasharray="4 4"
@@ -139,19 +140,19 @@ function FINEHeroVisual() {
         <svg width="300" height="200" viewBox="0 0 300 200" style={{ overflow: 'visible' }}>
           <defs>
             <linearGradient id="graphGrad" x1="0%" y1="0%" x2="100%" y2="0%">
-              <stop offset="0%"   stopColor="#ea6890" />
-              <stop offset="100%" stopColor="#a89bc4" />
+              <stop offset="0%"   stopColor="#3B2559" />
+              <stop offset="100%" stopColor="#6B6478" />
             </linearGradient>
           </defs>
 
           {/* Grid lines (subtle) */}
           {[50, 100, 150].map(y => (
             <line key={y} x1="0" y1={y} x2="300" y2={y}
-              stroke="#a89bc4" strokeWidth="0.5" strokeOpacity="0.15" />
+              stroke="#6B6478" strokeWidth="0.5" strokeOpacity="0.15" />
           ))}
           {[75, 150, 225].map(x => (
             <line key={x} x1={x} y1="0" x2={x} y2="200"
-              stroke="#a89bc4" strokeWidth="0.5" strokeOpacity="0.15" />
+              stroke="#6B6478" strokeWidth="0.5" strokeOpacity="0.15" />
           ))}
 
           {/* The spending wave */}
@@ -185,7 +186,7 @@ function FINEHeroVisual() {
               y={pt.cy - 5}
               width="10"
               height="10"
-              fill="#ea6890"
+              fill="#3B2559"
               initial={{ opacity: 0, scale: 0 }}
               animate={{ opacity: [0, 1, 0.7], scale: [0, 1.4, 1] }}
               transition={{ delay: 0.4 + i * 0.3, duration: 0.5 }}
@@ -204,8 +205,8 @@ function FINEHeroVisual() {
         style={{
           position: 'absolute',
           top: '8%', right: '2%',
-          backgroundColor: '#1a1633',
-          border: '1px solid rgba(168,155,196,0.4)',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid rgba(107,100,120,0.4)',
           borderRadius: '4px',
           padding: '10px 14px',
           zIndex: 4,
@@ -213,8 +214,8 @@ function FINEHeroVisual() {
           transition: 'opacity 1s 0.5s',
         }}
       >
-        <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: '#efe3ff', margin: 0, fontWeight: 600 }}>₹450</p>
-        <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '7px', color: '#ea6890', margin: '5px 0 0' }}>⚡ Stressed</p>
+        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-ink)', margin: 0, fontWeight: 600 }}>₹450</p>
+        <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)', margin: '5px 0 0' }}>⚡ Stressed</p>
       </motion.div>
 
       <motion.div
@@ -226,8 +227,8 @@ function FINEHeroVisual() {
         style={{
           position: 'absolute',
           bottom: '12%', left: '4%',
-          backgroundColor: '#1a1633',
-          border: '1px solid rgba(168,155,196,0.4)',
+          backgroundColor: 'var(--color-surface)',
+          border: '1px solid rgba(107,100,120,0.4)',
           borderRadius: '4px',
           padding: '10px 14px',
           zIndex: 4,
@@ -235,8 +236,8 @@ function FINEHeroVisual() {
           transition: 'opacity 1s 1s',
         }}
       >
-        <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: '#efe3ff', margin: 0, fontWeight: 600 }}>₹120</p>
-        <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '7px', color: '#a89bc4', margin: '5px 0 0' }}>★ Calm</p>
+        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-ink)', margin: 0, fontWeight: 600 }}>₹120</p>
+        <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: '5px 0 0' }}>★ Calm</p>
       </motion.div>
 
       {/* Mood pixel elements */}
@@ -256,7 +257,7 @@ function FINEHeroVisual() {
           style={{
             position: 'absolute',
             top: el.top, left: el.left,
-            fontFamily: "'Press Start 2P', monospace",
+            fontFamily: 'var(--font-sans)', fontWeight: 700,
             fontSize: el.size,
             color: el.color,
             zIndex: 5,
@@ -279,9 +280,9 @@ export default function WelcomeScreen() {
   return (
     <div style={{
       minHeight: '100vh',
-      backgroundColor: '#0d0015',
+      backgroundColor: 'var(--color-bg)',
       overflowX: 'hidden',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
+      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
       backgroundSize: '24px 24px',
     }}>
 
@@ -289,11 +290,11 @@ export default function WelcomeScreen() {
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0,
         background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          radial-gradient(ellipse 40% 40% at 60% 20%, rgba(41,36,81,0.6)  0%, transparent 55%),
-          radial-gradient(ellipse 60% 40% at 10% 80%, rgba(61,26,74,0.5)  0%, transparent 65%),
-          #0d0015
+          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
+          radial-gradient(ellipse 40% 40% at 60% 20%, transparent  0%, transparent 55%),
+          radial-gradient(ellipse 60% 40% at 10% 80%, transparent  0%, transparent 65%),
+          var(--color-bg)
         `,
         pointerEvents: 'none',
       }} />
@@ -305,8 +306,8 @@ export default function WelcomeScreen() {
         padding: '16px 32px',
         backdropFilter: 'blur(12px)',
         WebkitBackdropFilter: 'blur(12px)',
-        backgroundColor: 'rgba(13,0,21,0.4)',
-        borderBottom: '1px solid rgba(168,155,196,0.2)',
+        backgroundColor: 'rgba(247,245,251,0.85)',
+        borderBottom: '1px solid rgba(107,100,120,0.2)',
       }}>
         <div style={{ display: 'flex', gap: '12px' }}>
           <NavButton label="Sign In" onClick={() => navigate('/login')} />
@@ -334,24 +335,12 @@ export default function WelcomeScreen() {
           flexDirection: 'column',
           alignItems: 'flex-start',
         }}>
-          <h1 style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: 'clamp(4rem, 10vw, 7rem)',
-            background: 'linear-gradient(135deg, #ea6890 0%, #efe3ff 50%, #a89bc4 100%)',
-            WebkitBackgroundClip: 'text',
-            WebkitTextFillColor: 'transparent',
-            backgroundClip: 'text',
-            filter: 'drop-shadow(4px 4px 0px #292451) drop-shadow(8px 8px 0px #1a1633)',
-            lineHeight: 1.2,
-            marginBottom: '1rem',
-          }}>
-            FINE
-          </h1>
+          <Wordmark as="h1" size="clamp(2.5rem, 9vw, 4rem)" style={{ marginBottom: '1rem', lineHeight: 1.2 }} />
 
           <p style={{
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: 'var(--font-sans)',
             fontWeight: 300,
-            color: '#a89bc4',
+            color: 'var(--color-muted)',
             fontSize: '13px',
             letterSpacing: '0.3em',
             textTransform: 'uppercase',
@@ -361,8 +350,8 @@ export default function WelcomeScreen() {
           </p>
 
           <p style={{
-            fontFamily: 'Inter, sans-serif',
-            color: '#efe3ff',
+            fontFamily: 'var(--font-sans)',
+            color: 'var(--color-ink)',
             fontSize: '17px',
             fontStyle: 'italic',
             marginBottom: '48px',
@@ -383,8 +372,8 @@ export default function WelcomeScreen() {
               <div
                 key={card.title}
                 style={{
-                  backgroundColor: '#1a1633',
-                  border: '1px solid rgba(168,155,196,0.4)',
+                  backgroundColor: 'var(--color-surface)',
+                  border: '1px solid rgba(107,100,120,0.4)',
                   borderRadius: '8px',
                   padding: '24px',
                   flex: '1 1 140px',
@@ -393,18 +382,18 @@ export default function WelcomeScreen() {
                   transition: 'border-color 0.2s, box-shadow 0.2s',
                 }}
                 onMouseEnter={e => {
-                  e.currentTarget.style.borderColor = '#ea6890'
-                  e.currentTarget.style.boxShadow = '0 0 16px rgba(234,104,144,0.25)'
+                  e.currentTarget.style.borderColor = 'var(--color-primary)'
+                  e.currentTarget.style.boxShadow = 'none'
                 }}
                 onMouseLeave={e => {
-                  e.currentTarget.style.borderColor = 'rgba(168,155,196,0.4)'
+                  e.currentTarget.style.borderColor = 'rgba(107,100,120,0.4)'
                   e.currentTarget.style.boxShadow = 'none'
                 }}
               >
-                <p className="font-pixel" style={{ color: '#ea6890', fontSize: '9px', marginBottom: '12px', lineHeight: 1.6 }}>
+                <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, color: 'var(--color-primary)', fontSize: '13px', marginBottom: '12px', lineHeight: 1.6 }}>
                   {card.title}
                 </p>
-                <p style={{ fontFamily: 'Inter, sans-serif', color: '#efe3ff', fontSize: '15px', lineHeight: 1.6, margin: 0, opacity: 0.8 }}>
+                <p style={{ fontFamily: 'var(--font-sans)', color: 'var(--color-ink)', fontSize: '15px', lineHeight: 1.6, margin: 0, opacity: 0.8 }}>
                   {card.body}
                 </p>
               </div>
@@ -414,20 +403,21 @@ export default function WelcomeScreen() {
           {/* CTA */}
           <button
             onClick={() => navigate('/login')}
-            className="font-pixel"
             style={{
-              background: 'linear-gradient(135deg, #ea6890 0%, #a89bc4 100%)',
-              color: '#efe3ff',
+              fontFamily: 'var(--font-sans)',
+              fontWeight: 700,
+              background: 'var(--color-primary)',
+              color: '#fff',
               border: 'none',
               borderRadius: '6px',
               padding: '16px 32px',
-              fontSize: '11px',
+              fontSize: '14px',
               letterSpacing: '2px',
               cursor: 'pointer',
               transition: 'box-shadow 0.2s, transform 0.15s',
             }}
             onMouseEnter={e => {
-              e.currentTarget.style.boxShadow = '0 0 24px rgba(234,104,144,0.6), 0 0 48px rgba(168,155,196,0.4)'
+              e.currentTarget.style.boxShadow = 'none'
               e.currentTarget.style.transform = 'translateY(-2px)'
             }}
             onMouseLeave={e => {
@@ -459,25 +449,26 @@ function NavButton({ label, onClick }) {
   return (
     <button
       onClick={onClick}
-      className="font-pixel"
       style={{
+        fontFamily: 'var(--font-sans)',
+        fontWeight: 700,
         background: 'transparent',
-        border: '1px solid rgba(168,155,196,0.4)',
-        color: '#a89bc4',
+        border: '1px solid rgba(107,100,120,0.4)',
+        color: 'var(--color-muted)',
         borderRadius: '4px',
         padding: '8px 14px',
-        fontSize: '9px',
+        fontSize: '13px',
         cursor: 'pointer',
         transition: 'color 0.15s, border-color 0.15s, box-shadow 0.15s',
       }}
       onMouseEnter={e => {
-        e.currentTarget.style.color = '#ea6890'
-        e.currentTarget.style.borderColor = '#ea6890'
-        e.currentTarget.style.boxShadow = '0 0 10px rgba(234,104,144,0.3)'
+        e.currentTarget.style.color = 'var(--color-primary)'
+        e.currentTarget.style.borderColor = 'var(--color-primary)'
+        e.currentTarget.style.boxShadow = 'none'
       }}
       onMouseLeave={e => {
-        e.currentTarget.style.color = '#a89bc4'
-        e.currentTarget.style.borderColor = 'rgba(168,155,196,0.4)'
+        e.currentTarget.style.color = 'var(--color-muted)'
+        e.currentTarget.style.borderColor = 'rgba(107,100,120,0.4)'
         e.currentTarget.style.boxShadow = 'none'
       }}
     >
