@@ -29,6 +29,7 @@ const STEPS = [
     key: 'nudge_preference',
     label: 'QUESTION 3 OF 3',
     question: 'When should FINE speak up?',
+    multi: true,
     options: [
       'Only when I ask',
       'Gentle weekly summaries',
@@ -105,6 +106,35 @@ function OptionList({ label, options, value, onChange }) {
   )
 }
 
+// Multi-select version: each option is its own tab stop and toggles on
+// click / Space / Enter, with a tick so "chosen" isn't shown by colour alone.
+function CheckList({ label, describedBy, options, values, onToggle }) {
+  return (
+    <div role="group" aria-label={label} aria-describedby={describedBy} className="flex flex-col gap-3">
+      {options.map(opt => {
+        const checked = values.includes(opt)
+        return (
+          <Button
+            key={opt}
+            variant="outline"
+            role="checkbox"
+            aria-checked={checked}
+            onClick={() => onToggle(opt)}
+            className={`w-full h-[52px] text-md transition-colors ${
+              checked ? 'bg-primary! border-primary! text-white!' : ''
+            }`}
+          >
+            <span aria-hidden="true" className={`inline-flex items-center justify-center size-5 rounded-[6px] border mr-1 text-[13px] leading-none ${
+              checked ? 'border-white bg-white text-primary' : 'border-border-dashed'
+            }`}>{checked ? '✓' : ''}</span>
+            {opt}
+          </Button>
+        )
+      })}
+    </div>
+  )
+}
+
 // ─── OnboardingScreen ─────────────────────────────────────────────────────────
 
 export default function OnboardingScreen() {
@@ -114,17 +144,27 @@ export default function OnboardingScreen() {
   const [answers, setAnswers]         = useState({
     communication_style: null,
     financial_situation: null,
-    nudge_preference: null,
+    nudge_preference: [],
   })
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState('')
 
   const step       = STEPS[currentStep]
   const selected   = answers[step.key]
-  const canAdvance = selected !== null
+  const canAdvance = step.multi ? selected.length > 0 : selected !== null
 
   const selectOption = (option) => {
-    setAnswers(prev => ({ ...prev, [step.key]: option }))
+    if (step.multi) {
+      setAnswers(prev => {
+        const list = prev[step.key]
+        const next = list.includes(option)
+          ? list.filter(item => item !== option)
+          : [...list, option]
+        return { ...prev, [step.key]: next }
+      })
+    } else {
+      setAnswers(prev => ({ ...prev, [step.key]: option }))
+    }
   }
 
   const goNext = () => {
@@ -143,10 +183,14 @@ export default function OnboardingScreen() {
     setLoading(true)
     setError('')
     try {
+      const nudgePrefValue = Array.isArray(answers.nudge_preference)
+        ? answers.nudge_preference.join(', ')
+        : answers.nudge_preference
+
       const res = await api.completeOnboarding({
         communication_style: answers.communication_style,
         financial_situation: answers.financial_situation,
-        nudge_preference:    answers.nudge_preference,
+        nudge_preference:    nudgePrefValue,
       })
       if (res && !res.detail && !res.error) {
         const user = JSON.parse(localStorage.getItem('user') || '{}')
@@ -155,7 +199,7 @@ export default function OnboardingScreen() {
           onboarding_complete: true,
           communication_style: answers.communication_style,
           financial_situation: answers.financial_situation,
-          nudge_preference: answers.nudge_preference,
+          nudge_preference: nudgePrefValue,
         }))
         navigate('/dashboard')
       } else {
@@ -211,13 +255,24 @@ export default function OnboardingScreen() {
             <div className="text-center">
               <p className="text-sm font-semibold text-muted">Question {currentStep + 1} of {STEPS.length}</p>
               <h1 id="onboarding-question" className="text-lg font-bold text-ink mt-1">{step.question}</h1>
+              {step.multi && <p id="onboarding-multi-hint" className="text-sm text-muted mt-1">Pick one or more</p>}
             </div>
-            <OptionList
-              label={step.question}
-              options={step.options}
-              value={selected}
-              onChange={selectOption}
-            />
+            {step.multi ? (
+              <CheckList
+                label={step.question}
+                describedBy="onboarding-multi-hint"
+                options={step.options}
+                values={selected}
+                onToggle={selectOption}
+              />
+            ) : (
+              <OptionList
+                label={step.question}
+                options={step.options}
+                value={selected}
+                onChange={selectOption}
+              />
+            )}
           </motion.section>
         </AnimatePresence>
 

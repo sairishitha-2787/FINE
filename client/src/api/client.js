@@ -51,6 +51,62 @@ const handleResponse = async (response) => {
 
 const NETWORK_ERROR = "Can't reach the FINE server. Check your connection, or that the backend is running."
 
+// Phone photos can be 5-10 MB; the parser only needs enough pixels to read the
+// text. Downscale to at most 1600px on the long side as JPEG. If the browser
+// can't decode the file (e.g. HEIC on desktop), send it as it is.
+const MAX_RECEIPT_SIDE = 1600
+
+function readAsDataUrl(blob) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader()
+    reader.onload = () => resolve(reader.result)
+    reader.onerror = () => reject(new Error("Couldn't read that file."))
+    reader.readAsDataURL(blob)
+  })
+}
+
+async function imageToDataUrl(file) {
+  try {
+    const bitmap = await createImageBitmap(file)
+    const scale = Math.min(1, MAX_RECEIPT_SIDE / Math.max(bitmap.width, bitmap.height))
+    const canvas = document.createElement('canvas')
+    canvas.width = Math.round(bitmap.width * scale)
+    canvas.height = Math.round(bitmap.height * scale)
+    canvas.getContext('2d').drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+    bitmap.close?.()
+    return canvas.toDataURL('image/jpeg', 0.85)
+  } catch {
+    return readAsDataUrl(file)
+  }
+}
+
+// POST /transactions/parse with { text } or { image_base64 }. Resolves to
+// { draft, mocked }, or undefined on 401; throws an Error with a readable message.
+async function parseDraft(payload, { mockIfMissing = false } = {}) {
+  let response
+  try {
+    response = await fetch(`${API_URL}/transactions/parse`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`,
+      },
+      body: JSON.stringify({ ...payload, client_datetime: new Date().toISOString() }),
+    })
+  } catch {
+    throw new Error(NETWORK_ERROR)
+  }
+  if (mockIfMissing && (response.status === 404 || response.status === 405)) {
+    return { draft: await mockParseDraft(), mocked: true }
+  }
+  const body = await handleResponse(response)
+  if (body === undefined) return undefined
+  if (!response.ok || body.error || body.detail) {
+    throw new Error(errorMessage(body, payload.text ? "Couldn't understand that. Fill the form instead." : "Couldn't read that receipt."))
+  }
+  return { draft: body, mocked: false }
+}
+
 export const api = {
   signup: (name, email, password) =>
     fetch(`${API_URL}/auth/signup`, {
@@ -93,34 +149,19 @@ export const api = {
         return body
       }),
 
+  // Turns a typed description ("450 on Swiggy, stressed after work") into a
+  // draft transaction via the AI parser. Same result shape as parseReceipt.
+  parseText: (text) => parseDraft({ text }),
+
   // Reads a receipt image into a draft transaction (fields may be null).
   // Falls back to a sample draft when VITE_MOCK_PARSE=true or the endpoint
-  // isn't deployed yet (404/405). Resolves to undefined on 401 (redirecting).
+  // isn't deployed (404/405). Resolves to undefined on 401 (redirecting).
   parseReceipt: async (file) => {
     if (import.meta.env.VITE_MOCK_PARSE === 'true') {
       return { draft: await mockParseDraft(), mocked: true }
     }
-    const form = new FormData()
-    form.append('file', file)
-    let response
-    try {
-      response = await fetch(`${API_URL}/transactions/parse`, {
-        method: 'POST',
-        headers: { 'Authorization': `Bearer ${getToken()}` }, // no Content-Type: the browser sets the multipart boundary
-        body: form,
-      })
-    } catch {
-      throw new Error(NETWORK_ERROR)
-    }
-    if (response.status === 404 || response.status === 405) {
-      return { draft: await mockParseDraft(), mocked: true }
-    }
-    const body = await handleResponse(response)
-    if (body === undefined) return undefined
-    if (!response.ok || body.error || body.detail) {
-      throw new Error(errorMessage(body, "Couldn't read that receipt."))
-    }
-    return { draft: body, mocked: false }
+    const image_base64 = await imageToDataUrl(file)
+    return parseDraft({ image_base64 }, { mockIfMissing: true })
   },
 
   logTransaction: (data) =>
@@ -131,6 +172,16 @@ export const api = {
         'Authorization': `Bearer ${getToken()}`
       },
       body: JSON.stringify(data)
+    }).then(handleResponse),
+
+  updateReflection: (transactionId, reflection) =>
+    fetch(`${API_URL}/transactions/${transactionId}/reflection`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({ reflection })
     }).then(handleResponse),
 
   checkNudge: (mood, category) =>

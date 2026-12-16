@@ -40,10 +40,18 @@ const AMBER_BG = '#FFF8EA'
 const AMBER_TEXT = '#8A5A00'
 
 const DRAFT_HINTS = {
-  amount:    'No amount on the receipt. Add it here.',
-  category:  "Couldn't tell the category. Pick one.",
-  date_time: 'No date on the receipt. Set to now; change it if needed.',
-  mood:      "A receipt can't show how you felt. How were you feeling?",
+  receipt: {
+    amount:    'No amount on the receipt. Add it here.',
+    category:  "Couldn't tell the category. Pick one.",
+    date_time: 'No date on the receipt. Set to now; change it if needed.',
+    mood:      "A receipt can't show how you felt. How were you feeling?",
+  },
+  text: {
+    amount:    "Couldn't find an amount. Add it here.",
+    category:  "Couldn't tell the category. Pick one.",
+    date_time: 'No time mentioned. Set to now; change it if needed.',
+    mood:      'How were you feeling?',
+  },
 }
 
 const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined
@@ -110,9 +118,96 @@ function Tile({ label, htmlFor, children, missing, className = '' }) {
   )
 }
 
-// Scan button, or the draft banner once a receipt has filled the form.
-// capture="environment" opens the rear camera on phones; desktops get a file picker.
-function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onClear }) {
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  )
+}
+
+const SpeechRecognition = typeof window !== 'undefined'
+  ? window.SpeechRecognition || window.webkitSpeechRecognition
+  : undefined
+
+// "Describe it": type (or say, where the browser supports speech) the spend in
+// plain words and the AI parser fills the form. Dashwanth's quick fill, restyled.
+function DescribeField({ parsing, onSubmit, onError }) {
+  const [text, setText] = useState('')
+  const [listening, setListening] = useState(false)
+  const busy = parsing === 'text'
+
+  const submit = (value = text) => {
+    if (!value.trim() || parsing) return
+    onSubmit(value.trim())
+  }
+
+  const listen = () => {
+    const recognition = new SpeechRecognition()
+    recognition.lang = 'en-IN'
+    recognition.interimResults = false
+    recognition.maxAlternatives = 1
+    recognition.onstart = () => setListening(true)
+    recognition.onend = () => setListening(false)
+    recognition.onerror = e => {
+      setListening(false)
+      if (e.error !== 'aborted' && e.error !== 'no-speech') onError("Couldn't hear that. Try typing it instead.")
+    }
+    recognition.onresult = e => {
+      const said = e.results?.[0]?.[0]?.transcript ?? ''
+      setText(said)
+      submit(said)
+    }
+    recognition.start()
+  }
+
+  return (
+    <div className="flex-1 min-w-0 h-12 rounded-field border border-dashed border-border-dashed flex items-center gap-1 pl-3 pr-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+      <label htmlFor="describe" className="sr-only">Describe it</label>
+      <input
+        id="describe"
+        type="text"
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { e.preventDefault(); submit() }
+        }}
+        disabled={Boolean(parsing)}
+        placeholder={listening ? 'Listening…' : 'Describe it: “450 on Swiggy, stressed”'}
+        autoComplete="off"
+        className="flex-1 min-w-0 bg-transparent border-0 outline-none text-base text-ink placeholder:text-subtle disabled:opacity-70"
+      />
+      {SpeechRecognition && (
+        <button
+          type="button"
+          onClick={listen}
+          disabled={Boolean(parsing) || listening}
+          aria-label="Say it instead"
+          aria-pressed={listening}
+          className={`shrink-0 size-10 rounded-pill flex items-center justify-center cursor-pointer disabled:cursor-default ${listening ? 'text-primary bg-[#F1ECF8]' : 'text-muted'} ${focusRing}`}
+        >
+          <MicIcon />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => submit()}
+        disabled={Boolean(parsing) || !text.trim()}
+        aria-busy={busy}
+        className={`shrink-0 h-10 px-4 rounded-field bg-primary text-white text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default ui-btn ${focusRing}`}
+      >
+        {busy ? 'Reading…' : 'Fill'}
+      </button>
+    </div>
+  )
+}
+
+// Scan a receipt or describe the spend; once either has filled the form, the
+// draft banner takes their place. capture="environment" opens the rear camera on
+// phones; desktops get a file picker.
+function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onDescribe, onError, onClear }) {
+  const from = draft?.source === 'text' ? 'your description' : 'your receipt'
   return (
     <div className="mb-6">
       <input
@@ -139,8 +234,8 @@ function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onClear })
           <div className="flex-1 min-w-0">
             <p className="text-base font-semibold text-ink">
               {highlighted > 0
-                ? `Draft from your receipt. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
-                : 'Draft from your receipt. Everything is filled in; check it, then log it.'}
+                ? `Draft from ${from}. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
+                : `Draft from ${from}. Everything is filled in; check it, then log it.`}
             </p>
             {draft.mocked && (
               <p className="text-sm text-muted mt-1">Sample draft: the receipt reader isn't connected yet.</p>
@@ -155,15 +250,18 @@ function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onClear })
           </button>
         </div>
       ) : (
-        <button
-          type="button"
-          disabled={parsing}
-          aria-busy={parsing}
-          onClick={() => fileRef.current?.click()}
-          className={`w-full h-12 rounded-field border border-dashed border-border-dashed bg-transparent text-muted font-pixel text-[9px] leading-none flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait disabled:opacity-70 ui-btn ${focusRing}`}
-        >
-          {parsing ? 'READING RECEIPT...' : <><span aria-hidden="true" className="text-[14px]">📷</span> SCAN A RECEIPT</>}
-        </button>
+        <div className="flex flex-col sm:flex-row gap-2">
+          <button
+            type="button"
+            disabled={Boolean(parsing)}
+            aria-busy={parsing === 'receipt'}
+            onClick={() => fileRef.current?.click()}
+            className={`sm:w-[220px] shrink-0 h-12 rounded-field border border-dashed border-border-dashed bg-transparent text-muted font-pixel text-[9px] leading-none flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait disabled:opacity-70 ui-btn ${focusRing}`}
+          >
+            {parsing === 'receipt' ? 'READING RECEIPT...' : <><span aria-hidden="true" className="text-[14px]">📷</span> SCAN A RECEIPT</>}
+          </button>
+          <DescribeField parsing={parsing} onSubmit={onDescribe} onError={onError} />
+        </div>
       )}
     </div>
   )
@@ -203,8 +301,10 @@ export default function LogScreen() {
   const [showNudge,  setShowNudge]  = useState(false)
   const [nudgeData,  setNudgeData]  = useState(null)
   // Receipt draft: which fields the receipt couldn't fill, and whether it was a sample.
-  const [draft, setDraft] = useState(null) // { missing: Set<'amount'|'category'|'date_time'>, mocked }
-  const [parsing, setParsing] = useState(false)
+  // Draft from a receipt or a description: which fields it couldn't fill, where it came from,
+  // and whether it was a sample.
+  const [draft, setDraft] = useState(null) // { missing: Set<'amount'|'category'|'date_time'>, source: 'receipt'|'text', mocked }
+  const [parsing, setParsing] = useState(null) // null | 'receipt' | 'text'
 
   const amountRef = useRef(null)
   const fileRef = useRef(null)
@@ -224,38 +324,45 @@ export default function LogScreen() {
     setTimeout(() => navigate('/dashboard'), reduceMotion ? 300 : 1000)
   }
 
-  const handleReceipt = async (file) => {
-    if (!file) return
-    setParsing(true)
+  // Fill the form from a parsed draft. Anything the parser couldn't supply is
+  // cleared and highlighted. Receipts never carry a mood; a description may.
+  const applyDraft = (d, source, mocked) => {
+    const missing = new Set()
+
+    if (d.amount != null && Number(d.amount) > 0) setAmount(cleanAmount(String(d.amount)))
+    else { setAmount(''); missing.add('amount') }
+
+    if (d.category && CATEGORIES.includes(d.category)) setCategory(d.category)
+    else { setCategory(''); missing.add('category') }
+
+    setMood(source === 'text' && MOODS.includes(d.mood) ? d.mood : '')
+    setNote(d.note ?? '')
+
+    const when = d.date_time ? new Date(d.date_time) : null
+    if (when && !Number.isNaN(when.getTime())) setDateTime(toLocalInputValue(when))
+    else { setDateTime(toLocalInputValue(new Date())); missing.add('date_time') }
+
+    setFieldError({ field: null, message: '' })
+    setDraft({ missing, source, mocked: Boolean(mocked) })
+  }
+
+  const runParse = async (source, request) => {
+    if (parsing) return
+    setParsing(source)
     setError('')
     try {
-      const result = await api.parseReceipt(file)
+      const result = await request()
       if (!result) return // 401: already redirecting to login
-      const d = result.draft ?? {}
-      const missing = new Set()
-
-      if (d.amount != null && Number(d.amount) > 0) setAmount(cleanAmount(String(d.amount)))
-      else { setAmount(''); missing.add('amount') }
-
-      if (d.category && CATEGORIES.includes(d.category)) setCategory(d.category)
-      else { setCategory(''); missing.add('category') }
-
-      setNote(d.note ?? '')
-
-      const when = d.date_time ? new Date(d.date_time) : null
-      if (when && !Number.isNaN(when.getTime())) setDateTime(toLocalInputValue(when))
-      else { setDateTime(toLocalInputValue(new Date())); missing.add('date_time') }
-
-      setMood('') // a receipt never shows how you felt
-      setFieldError({ field: null, message: '' })
-      setError('')
-      setDraft({ missing, mocked: Boolean(result.mocked) })
+      applyDraft(result.draft ?? {}, source, result.mocked)
     } catch (err) {
-      setError(err.message || "Couldn't read that receipt.")
+      setError(err.message || (source === 'text' ? "Couldn't understand that." : "Couldn't read that receipt."))
     } finally {
-      setParsing(false)
+      setParsing(null)
     }
   }
+
+  const handleReceipt = file => { if (file) runParse('receipt', () => api.parseReceipt(file)) }
+  const handleDescribe = text => runParse('text', () => api.parseText(text))
 
   const clearDraft = () => {
     setDraft(null)
@@ -267,11 +374,12 @@ export default function LogScreen() {
   }
 
   // Hints show only while the field is still unfilled. Date counts as filled once edited.
+  const hints = DRAFT_HINTS[draft?.source ?? 'receipt']
   const hint = {
-    amount:    draft?.missing.has('amount') && !amount ? DRAFT_HINTS.amount : '',
-    category:  draft?.missing.has('category') && !category ? DRAFT_HINTS.category : '',
-    date_time: draft?.missing.has('date_time') ? DRAFT_HINTS.date_time : '',
-    mood:      draft && !mood ? DRAFT_HINTS.mood : '',
+    amount:    draft?.missing.has('amount') && !amount ? hints.amount : '',
+    category:  draft?.missing.has('category') && !category ? hints.category : '',
+    date_time: draft?.missing.has('date_time') ? hints.date_time : '',
+    mood:      draft && !mood ? hints.mood : '',
   }
   const highlighted = Object.values(hint).filter(Boolean).length
 
@@ -309,8 +417,12 @@ export default function LogScreen() {
       }
 
       const user = JSON.parse(localStorage.getItem('user'))
+      // nudge_preference is a comma-separated list since onboarding became multi-select.
       const nudgePref = user?.nudge_preference
-      if (nudgePref === 'Nudge me in the moment') {
+      const wantsNudge = Array.isArray(nudgePref)
+        ? nudgePref.includes('Nudge me in the moment')
+        : String(nudgePref || '').includes('Nudge me in the moment')
+      if (wantsNudge) {
         const nudgeResult = await api.checkNudge(mood, category)
         if (nudgeResult?.should_nudge) {
           setNudgeData(nudgeResult)
@@ -390,6 +502,8 @@ export default function LogScreen() {
           draft={draft}
           highlighted={highlighted}
           onPick={handleReceipt}
+          onDescribe={handleDescribe}
+          onError={setError}
           onClear={clearDraft}
         />
 
