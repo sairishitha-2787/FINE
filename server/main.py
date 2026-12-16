@@ -368,16 +368,17 @@ async def parse_transaction(request: TransactionParseRequest, current_user=Depen
     system_prompt = (
         "You extract structured transaction drafts for a behavioral finance app called FINE.\n"
         "Return ONLY a valid JSON object with these exact keys:\n"
-        "- amount: number or null (numeric total spent, no currency symbol)\n"
-        f"- category: one of {json.dumps(ALLOWED_CATEGORIES)} or null\n"
-        f"- mood: one of {json.dumps(ALLOWED_MOODS)} or null\n"
+        "- amount: number or null (final total paid, numeric only, no currency symbol)\n"
+        f"- category: exact string from {json.dumps(ALLOWED_CATEGORIES)} or null\n"
+        f"- mood: exact string from {json.dumps(ALLOWED_MOODS)} or null\n"
         "- note: short string (merchant, item, or trigger context) or null\n"
         "- date_time: ISO-8601 string or null\n"
         "- confidence: number between 0.0 and 1.0\n\n"
         "Rules:\n"
-        "1. Never guess a field that is not supported by the input; return null instead.\n"
-        "2. Receipts and payment screenshots almost never contain mood—unless the user explicitly states a mood, mood MUST be null.\n"
-        "3. If client_datetime is provided and the text implies 'now' or omits a date, you may use client_datetime for date_time; for receipts, extract the receipt date/time if visible, else null."
+        "1. Map clear items/merchants to the exact category string (e.g. coffee/cafe/restaurant/Swiggy/Zomato -> 'Food & Dining'; Uber/cab/metro/fuel -> 'Transport'; supermarket/vegetables -> 'Groceries'; electricity/wifi/rent -> 'Bills & Utilities'; clothes/shoes/Amazon -> 'Shopping').\n"
+        "2. Never guess a missing field: if amount, category, or mood is not supported by the input, return null.\n"
+        "3. Receipts and payment screenshots do not contain mood—unless the user explicitly states a mood in text, mood MUST be null. For receipts, use the final grand total paid as amount and merchant name as note.\n"
+        "4. If client_datetime is provided and text omits a date or says 'now'/'today', use client_datetime for date_time; for receipts, extract the receipt date/time if visible, else null."
     )
 
     context_line = f"client_datetime: {request.client_datetime}\n" if request.client_datetime else ""
