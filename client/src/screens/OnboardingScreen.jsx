@@ -2,6 +2,8 @@ import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api } from '../api/client'
+import Wordmark from '../components/ui/Wordmark'
+import Character from '../components/Character'
 
 // ─── Questions ────────────────────────────────────────────────────────────────
 
@@ -46,11 +48,11 @@ function StepDots({ current }) {
           <div key={i} style={{ display: 'flex', alignItems: 'center' }}>
             <motion.div
               animate={{
-                backgroundColor: completed || active ? '#ea6890' : 'rgba(168,155,196,0.25)',
+                backgroundColor: completed || active ? 'var(--color-primary)' : 'rgba(107,100,120,0.25)',
                 boxShadow: active
-                  ? '0 0 8px #ea6890'
+                  ? 'none'
                   : completed
-                  ? '0 0 6px rgba(234,104,144,0.5)'
+                  ? 'none'
                   : 'none',
               }}
               transition={{ duration: 0.4, ease: 'easeInOut' }}
@@ -60,9 +62,9 @@ function StepDots({ current }) {
               <motion.div
                 animate={{
                   backgroundColor: completed
-                    ? '#ea6890'
-                    : 'rgba(168,155,196,0.13)',
-                  boxShadow: completed ? '0 0 6px rgba(234,104,144,0.5)' : 'none',
+                    ? 'var(--color-primary)'
+                    : 'rgba(107,100,120,0.13)',
+                  boxShadow: completed ? 'none' : 'none',
                 }}
                 transition={{ duration: 0.4, ease: 'easeInOut' }}
                 style={{ width: '60px', height: '2px', flexShrink: 0 }}
@@ -81,8 +83,8 @@ function PixelCheckbox({ selected }) {
   return (
     <div style={{
       width: '16px', height: '16px', flexShrink: 0,
-      border: `2px solid ${selected ? '#ea6890' : '#a89bc4'}`,
-      backgroundColor: selected ? '#ea6890' : 'transparent',
+      border: `2px solid ${selected ? 'var(--color-primary)' : 'var(--color-muted)'}`,
+      backgroundColor: selected ? 'var(--color-primary)' : 'transparent',
       borderRadius: '2px',
       display: 'flex', alignItems: 'center', justifyContent: 'center',
       position: 'relative',
@@ -128,8 +130,8 @@ function OptionRow({ label, selected, onSelect }) {
       style={{
         display: 'flex', alignItems: 'center', gap: '12px',
         padding: '12px 16px',
-        backgroundColor: selected ? 'rgba(234,104,144,0.06)' : hovered ? 'rgba(168,155,196,0.06)' : '#0d0015',
-        border: `1px solid ${selected ? '#ea6890' : hovered ? '#a89bc4' : 'rgba(168,155,196,0.19)'}`,
+        backgroundColor: selected ? 'rgba(59,37,89,0.06)' : hovered ? 'rgba(107,100,120,0.06)' : 'var(--color-bg)',
+        border: `1px solid ${selected ? 'var(--color-primary)' : hovered ? 'var(--color-muted)' : 'rgba(107,100,120,0.19)'}`,
         borderRadius: '4px',
         cursor: 'pointer',
         transition: 'background-color 0.15s, border-color 0.15s',
@@ -138,9 +140,9 @@ function OptionRow({ label, selected, onSelect }) {
     >
       <PixelCheckbox selected={selected} />
       <span style={{
-        fontFamily: 'Inter, sans-serif',
+        fontFamily: 'var(--font-sans)',
         fontSize: '14px',
-        color: '#efe3ff',
+        color: 'var(--color-ink)',
       }}>{label}</span>
     </motion.div>
   )
@@ -189,16 +191,18 @@ export default function OnboardingScreen() {
         financial_situation: answers.financial_situation,
         nudge_preference:    answers.nudge_preference,
       })
-      if (res && !res.detail) {
+      if (res && !res.detail && !res.error) {
         const user = JSON.parse(localStorage.getItem('user') || '{}')
         localStorage.setItem('user', JSON.stringify({
           ...user,
           onboarding_complete: true,
+          communication_style: answers.communication_style,
+          financial_situation: answers.financial_situation,
           nudge_preference: answers.nudge_preference,
         }))
         navigate('/dashboard')
       } else {
-        setError(res?.detail || 'Something went wrong.')
+        setError(res?.detail || res?.error || 'Something went wrong.')
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -215,10 +219,11 @@ export default function OnboardingScreen() {
   return (
     <div style={{
       minHeight: '100vh',
-      backgroundColor: '#0d0015',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
+      backgroundColor: 'var(--color-bg)',
+      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
       backgroundSize: '24px 24px',
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       padding: '24px',
@@ -228,44 +233,39 @@ export default function OnboardingScreen() {
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
         background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          #0d0015
+          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
+          var(--color-bg)
         `,
       }} />
 
-      {/* Card */}
-      <div style={{
+      {/* Cat above the card from 768px */}
+      <div className="hidden md:block relative z-[1] mb-4">
+        <Character kind="cat" mood="Calm" size={96} />
+      </div>
+
+      {/* Card: 520px on phones, 480px from 768px */}
+      <div className="max-w-[520px] md:max-w-[480px]" style={{
         position: 'relative', zIndex: 1,
         width: '100%',
-        maxWidth: '520px',
-        backgroundColor: '#1a1633',
-        border: '1px solid rgba(168,155,196,0.19)',
+        backgroundColor: 'var(--color-surface)',
+        border: '1px solid rgba(107,100,120,0.19)',
         borderRadius: '8px',
         padding: '40px',
-        boxShadow: '0 0 40px #292451',
+        boxShadow: 'var(--shadow-card)',
         overflow: 'hidden',
       }}>
 
         {/* Brand */}
-        <p style={{
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '28px',
-          background: 'linear-gradient(135deg, #ea6890, #efe3ff)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-          backgroundClip: 'text',
-          textAlign: 'center',
-          margin: '0 0 10px',
-        }}>FINE</p>
+        <Wordmark as="p" style={{ textAlign: 'center', margin: '0 0 10px' }} />
 
         <p style={{
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: 'var(--font-sans)',
           fontWeight: 300,
           fontSize: '10px',
           letterSpacing: '0.3em',
           textTransform: 'uppercase',
-          color: '#a89bc4',
+          color: 'var(--color-muted)',
           textAlign: 'center',
           margin: '0 0 28px',
         }}>Finance Intelligent Ecosystem</p>
@@ -285,9 +285,9 @@ export default function OnboardingScreen() {
           >
             {/* Question label */}
             <p style={{
-              fontFamily: "'Press Start 2P', monospace",
-              fontSize: '9px',
-              color: '#a89bc4',
+              fontFamily: 'var(--font-sans)', fontWeight: 700,
+              fontSize: '13px',
+              color: 'var(--color-muted)',
               textTransform: 'uppercase',
               marginBottom: '8px',
               letterSpacing: '0.05em',
@@ -295,10 +295,10 @@ export default function OnboardingScreen() {
 
             {/* Question text */}
             <p style={{
-              fontFamily: 'Inter, sans-serif',
+              fontFamily: 'var(--font-sans)',
               fontSize: '18px',
               fontWeight: 500,
-              color: '#efe3ff',
+              color: 'var(--color-ink)',
               marginBottom: '24px',
             }}>{step.question}</p>
 
@@ -319,9 +319,9 @@ export default function OnboardingScreen() {
         {/* Error */}
         {error && (
           <p style={{
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: 'var(--font-sans)',
             fontSize: '13px',
-            color: '#ea6890',
+            color: 'var(--color-primary)',
             marginBottom: '16px',
           }}>{error}</p>
         )}
@@ -335,12 +335,12 @@ export default function OnboardingScreen() {
                 onClick={goBack}
                 style={{
                   background: 'transparent',
-                  border: '1px solid rgba(168,155,196,0.25)',
+                  border: '1px solid rgba(107,100,120,0.25)',
                   borderRadius: '4px',
                   padding: '10px 16px',
-                  fontFamily: "'Press Start 2P', monospace",
-                  fontSize: '8px',
-                  color: '#a89bc4',
+                  fontFamily: 'var(--font-sans)', fontWeight: 700,
+                  fontSize: '12px',
+                  color: 'var(--color-muted)',
                   cursor: 'pointer',
                   whiteSpace: 'nowrap',
                 }}
@@ -355,12 +355,12 @@ export default function OnboardingScreen() {
             onClick={currentStep < STEPS.length - 1 ? goNext : handleFinish}
             disabled={!canAdvance || loading}
             style={{
-              background: 'linear-gradient(135deg, #ea6890, #a89bc4)',
+              background: 'var(--color-primary)',
               border: 'none',
               borderRadius: '4px',
               padding: '10px 20px',
-              fontFamily: "'Press Start 2P', monospace",
-              fontSize: '8px',
+              fontFamily: 'var(--font-sans)', fontWeight: 700,
+              fontSize: '12px',
               color: '#fff',
               cursor: canAdvance && !loading ? 'pointer' : 'not-allowed',
               opacity: canAdvance && !loading ? 1 : 0.45,

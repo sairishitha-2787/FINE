@@ -10,7 +10,7 @@ import { api } from '../api/client'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
-const CHART_COLORS = ['#ea6890', '#a89bc4', '#c4b5fd', '#f9a8d4', '#818cf8', '#e879f9', '#fb7185', '#a78bfa']
+const CHART_COLORS = ['#3B2559', '#B8325A', '#1F6E50', '#6B6478', '#8E6CC8', '#D97A9B', '#5B7FC7', '#C9A04A']
 
 const MOOD_SYMBOLS = {
   Stressed: '⚡', Happy: '★', Calm: '☽', Anxious: '!',
@@ -26,13 +26,13 @@ function CustomTooltip({ active, payload, label }) {
   if (!active || !payload?.length) return null
   return (
     <div style={{
-      backgroundColor: '#1a1633',
-      border: '1px solid #ea6890',
+      backgroundColor: 'var(--color-surface)',
+      border: '1px solid var(--color-primary)',
       borderRadius: '6px',
       padding: '10px 14px',
     }}>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#a89bc4', margin: '0 0 4px' }}>{label}</p>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', fontWeight: 600, color: '#efe3ff', margin: 0 }}>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)', margin: '0 0 4px' }}>{label}</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', fontWeight: 600, color: 'var(--color-ink)', margin: 0 }}>
         ₹{payload[0].value}
       </p>
     </div>
@@ -41,16 +41,17 @@ function CustomTooltip({ active, payload, label }) {
 
 // ─── Card wrapper ─────────────────────────────────────────────────────────────
 
-function Card({ children, colSpan = 1, accentColor = '#ea6890', delay = 0, style = {} }) {
+function Card({ children, colSpan = 1, accentColor = 'var(--color-primary)', delay = 0, style = {} }) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 20 }}
       animate={{ opacity: 1, y: 0 }}
       transition={{ delay, duration: 0.35 }}
+      // One column below 1024px; wide cards (charts) span both columns above it.
+      className={colSpan > 1 ? 'lg:col-span-2' : undefined}
       style={{
-        gridColumn: `span ${colSpan}`,
-        backgroundColor: '#1a1633',
-        border: '1px solid rgba(168,155,196,0.19)',
+        backgroundColor: 'var(--color-surface)',
+        border: '1px solid rgba(107,100,120,0.19)',
         borderTop: `3px solid ${accentColor}`,
         borderRadius: '12px',
         padding: '24px',
@@ -67,8 +68,8 @@ function Card({ children, colSpan = 1, accentColor = '#ea6890', delay = 0, style
 function CardLabel({ text }) {
   return (
     <p style={{
-      fontFamily: "'Press Start 2P', monospace",
-      fontSize: '7px', color: '#a89bc4',
+      fontFamily: 'var(--font-sans)', fontWeight: 700,
+      fontSize: '12px', color: 'var(--color-muted)',
       textTransform: 'uppercase', letterSpacing: '0.08em',
       margin: '0 0 16px',
     }}>{text}</p>
@@ -133,19 +134,19 @@ function usePatternData(transactions) {
 
 function EmotionalSpendingMap({ data, showCharts }) {
   return (
-    <Card colSpan={3} accentColor="#ea6890" delay={0.05}>
+    <Card colSpan={3} accentColor="var(--color-primary)" delay={0.05}>
       <CardLabel text="Emotional Spending Map" />
       {showCharts ? (
         <ResponsiveContainer width="100%" height={220}>
           <BarChart data={data.spendingByMood} margin={{ top: 20, right: 20, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="barGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ea6890" />
-                <stop offset="100%" stopColor="#a89bc4" />
+                <stop offset="0%" stopColor="#3B2559" />
+                <stop offset="100%" stopColor="#6B6478" />
               </linearGradient>
             </defs>
-            <XAxis dataKey="mood" tick={{ fill: '#a89bc4', fontFamily: 'Inter', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#a89bc4', fontFamily: 'Inter', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
+            <XAxis dataKey="mood" tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
             <Tooltip content={<CustomTooltip />} />
             <Bar dataKey="amount" fill="url(#barGradient)" radius={[4, 4, 0, 0]}>
               <LabelList
@@ -154,7 +155,7 @@ function EmotionalSpendingMap({ data, showCharts }) {
                   if (props.index !== 0) return null
                   return (
                     <text x={props.x + props.width / 2} y={props.y - 6} textAnchor="middle"
-                      fill="#ea6890" fontFamily="'Press Start 2P', monospace" fontSize={6}>
+                      fill="#3B2559" fontFamily="Manrope, system-ui, sans-serif" fontWeight={700} fontSize={10}>
                       TOP TRIGGER
                     </text>
                   )
@@ -167,12 +168,12 @@ function EmotionalSpendingMap({ data, showCharts }) {
         <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap' }}>
           {data.spendingByMood.slice(0, 3).map(({ mood, amount }) => (
             <div key={mood} style={{
-              backgroundColor: 'rgba(234,104,144,0.08)',
-              border: '1px solid rgba(234,104,144,0.25)',
+              backgroundColor: 'rgba(59,37,89,0.08)',
+              border: '1px solid rgba(59,37,89,0.25)',
               borderRadius: '8px', padding: '12px 20px',
             }}>
-              <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '8px', color: '#ea6890', margin: '0 0 8px' }}>{mood}</p>
-              <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '20px', fontWeight: 700, color: '#efe3ff', margin: 0 }}>₹{amount.toFixed(0)}</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)', margin: '0 0 8px' }}>{mood}</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '20px', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>₹{amount.toFixed(0)}</p>
             </div>
           ))}
         </div>
@@ -189,21 +190,21 @@ function MostTriggeringCard({ data }) {
   const pct = mostTriggering ? ((mostTriggering.count / frequencyByMood.reduce((s, m) => s + m.count, 0)) * 100).toFixed(0) : 0
 
   return (
-    <Card colSpan={1} accentColor="#a89bc4" delay={0.1}>
-      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: '120px', height: '120px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(234,104,144,0.13), transparent)', filter: 'blur(30px)', pointerEvents: 'none' }} />
+    <Card colSpan={1} accentColor="var(--color-muted)" delay={0.1}>
+      <div style={{ position: 'absolute', top: '50%', left: '50%', transform: 'translate(-50%,-50%)', width: '120px', height: '120px', borderRadius: '50%', background: 'radial-gradient(circle, rgba(59,37,89,0.13), transparent)', filter: 'blur(30px)', pointerEvents: 'none' }} />
       <CardLabel text="Most Triggering Emotion" />
-      <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '24px', color: '#ea6890', margin: '0 0 10px' }}>{symbol}</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '28px', color: 'var(--color-primary)', margin: '0 0 10px' }}>{symbol}</p>
       <p style={{
-        fontFamily: "'Press Start 2P', monospace", fontSize: '12px',
-        background: 'linear-gradient(135deg, #ea6890, #efe3ff)', WebkitBackgroundClip: 'text',
+        fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '16px',
+        background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))', WebkitBackgroundClip: 'text',
         WebkitTextFillColor: 'transparent', backgroundClip: 'text',
         margin: '0 0 12px', lineHeight: 1.6,
       }}>{mostTriggering?.mood}</p>
       <p style={{ margin: 0 }}>
-        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '36px', fontWeight: 700, color: '#efe3ff' }}>{mostTriggering?.count}</span>
-        <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '12px', color: '#a89bc4', marginLeft: '6px' }}>times</span>
+        <span style={{ fontFamily: 'var(--font-sans)', fontSize: '36px', fontWeight: 700, color: 'var(--color-ink)' }}>{mostTriggering?.count}</span>
+        <span style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)', marginLeft: '6px' }}>times</span>
       </p>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: 'rgba(168,155,196,0.44)', margin: '6px 0 0' }}>{pct}% of your transactions</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'rgba(107,100,120,0.44)', margin: '6px 0 0' }}>{pct}% of your transactions</p>
     </Card>
   )
 }
@@ -216,19 +217,19 @@ function MostExpensiveCard({ data }) {
   const pct = mostExpensive && totalSpend ? ((mostExpensive.amount / totalSpend) * 100).toFixed(0) : 0
 
   return (
-    <Card colSpan={1} accentColor="#ea6890" delay={0.15}>
+    <Card colSpan={1} accentColor="var(--color-primary)" delay={0.15}>
       <CardLabel text="Most Expensive Emotion" />
-      <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '24px', color: '#ea6890', margin: '0 0 10px' }}>{symbol}</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '28px', color: 'var(--color-primary)', margin: '0 0 10px' }}>{symbol}</p>
       <p style={{
-        fontFamily: "'Press Start 2P', monospace", fontSize: '10px',
-        background: 'linear-gradient(135deg, #ea6890, #efe3ff)', WebkitBackgroundClip: 'text',
+        fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '14px',
+        background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))', WebkitBackgroundClip: 'text',
         WebkitTextFillColor: 'transparent', backgroundClip: 'text',
         margin: '0 0 12px', lineHeight: 1.6,
       }}>{mostExpensive?.mood}</p>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '32px', fontWeight: 700, color: '#efe3ff', margin: '0 0 6px' }}>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '32px', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 6px' }}>
         ₹{mostExpensive?.amount?.toFixed(0)}
       </p>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: 'rgba(168,155,196,0.44)', margin: 0 }}>{pct}% of total spending</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'rgba(107,100,120,0.44)', margin: 0 }}>{pct}% of total spending</p>
     </Card>
   )
 }
@@ -238,17 +239,17 @@ function MostExpensiveCard({ data }) {
 function PatternStoryCard({ data }) {
   const { topMood, topCategory, secondMood, secondCategory } = data
   return (
-    <Card colSpan={1} accentColor="#c4b5fd" delay={0.2}>
+    <Card colSpan={1} accentColor="var(--color-muted)" delay={0.2}>
       <CardLabel text="Your Pattern Story" />
-      <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '48px', color: '#ea6890', opacity: 0.4, lineHeight: 1, margin: '0 0 12px' }}>"</p>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '15px', color: '#efe3ff', lineHeight: 1.8, margin: '0 0 16px' }}>
-        When you feel <span style={{ color: '#ea6890', fontWeight: 600 }}>{topMood}</span>, you mostly spend on <span style={{ color: '#a89bc4', fontWeight: 600 }}>{topCategory}</span>.
+      <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '44px', color: 'var(--color-primary)', opacity: 0.4, lineHeight: 1, margin: '0 0 12px' }}>"</p>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '15px', color: 'var(--color-ink)', lineHeight: 1.8, margin: '0 0 16px' }}>
+        When you feel <span style={{ color: 'var(--color-primary)', fontWeight: 600 }}>{topMood}</span>, you mostly spend on <span style={{ color: 'var(--color-muted)', fontWeight: 600 }}>{topCategory}</span>.
       </p>
       {secondMood && (
         <>
-          <hr style={{ border: 'none', borderTop: '1px solid rgba(168,155,196,0.13)', marginBottom: '14px' }} />
-          <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: 'rgba(239,227,255,0.7)', lineHeight: 1.8, margin: 0 }}>
-            Your second pattern: <span style={{ color: '#a89bc4' }}>{secondMood}</span> → <span style={{ color: '#c4b5fd' }}>{secondCategory}</span>
+          <hr style={{ border: 'none', borderTop: '1px solid rgba(107,100,120,0.13)', marginBottom: '14px' }} />
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'rgba(22,19,28,0.7)', lineHeight: 1.8, margin: 0 }}>
+            Your second pattern: <span style={{ color: 'var(--color-muted)' }}>{secondMood}</span> → <span style={{ color: 'var(--color-muted)' }}>{secondCategory}</span>
           </p>
         </>
       )}
@@ -261,11 +262,12 @@ function PatternStoryCard({ data }) {
 function SpendingByCategoryCard({ data, showCharts }) {
   const { spendingByCategory, totalSpend } = data
   return (
-    <Card colSpan={2} accentColor="#a89bc4" delay={0.25}>
+    <Card colSpan={2} accentColor="var(--color-muted)" delay={0.25}>
       <CardLabel text="Spending by Category" />
       {showCharts ? (
         <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
-          <ResponsiveContainer width="55%" height={220}>
+          <div style={{ flex: '0 0 55%', minWidth: 0 }}>
+          <ResponsiveContainer width="100%" height={220}>
             <PieChart>
               <Pie
                 data={spendingByCategory}
@@ -281,18 +283,19 @@ function SpendingByCategoryCard({ data, showCharts }) {
               <Tooltip content={<CustomTooltip />} />
             </PieChart>
           </ResponsiveContainer>
+          </div>
           {/* Center label overlay */}
           <div style={{ flex: 1 }}>
             <div style={{ marginBottom: '12px' }}>
-              <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '18px', fontWeight: 700, color: '#efe3ff', margin: '0 0 2px' }}>₹{totalSpend.toFixed(0)}</p>
-              <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#a89bc4', margin: 0 }}>total</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 2px' }}>₹{totalSpend.toFixed(0)}</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', margin: 0 }}>total</p>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
               {spendingByCategory.slice(0, 5).map(({ category, amount }, i) => (
                 <div key={category} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
                   <div style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
-                  <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#a89bc4', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{category}</span>
-                  <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#efe3ff', flexShrink: 0 }}>₹{amount.toFixed(0)}</span>
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{category}</span>
+                  <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-ink)', flexShrink: 0 }}>₹{amount.toFixed(0)}</span>
                 </div>
               ))}
             </div>
@@ -302,12 +305,12 @@ function SpendingByCategoryCard({ data, showCharts }) {
         <div style={{ display: 'flex', flexDirection: 'column', gap: '10px' }}>
           {spendingByCategory.slice(0, 5).map(({ category, amount }, i) => (
             <div key={category} style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-              <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#ea6890', width: '16px', flexShrink: 0 }}>0{i + 1}</span>
-              <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: '#efe3ff', flex: 1 }}>{category}</span>
-              <div style={{ width: '80px', height: '4px', backgroundColor: 'rgba(168,155,196,0.13)', borderRadius: '2px', overflow: 'hidden' }}>
+              <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-primary)', width: '16px', flexShrink: 0 }}>0{i + 1}</span>
+              <span style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--color-ink)', flex: 1 }}>{category}</span>
+              <div style={{ width: '80px', height: '4px', backgroundColor: 'rgba(107,100,120,0.13)', borderRadius: '2px', overflow: 'hidden' }}>
                 <div style={{ height: '100%', width: `${(amount / spendingByCategory[0].amount) * 100}%`, backgroundColor: CHART_COLORS[i % CHART_COLORS.length], borderRadius: '2px' }} />
               </div>
-              <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: '#efe3ff', fontWeight: 600, width: '56px', textAlign: 'right', flexShrink: 0 }}>₹{amount.toFixed(0)}</span>
+              <span style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--color-ink)', fontWeight: 600, width: '56px', textAlign: 'right', flexShrink: 0 }}>₹{amount.toFixed(0)}</span>
             </div>
           ))}
         </div>
@@ -326,21 +329,21 @@ function SpendingTimelineCard({ data, showCharts }) {
   const diff = thisWeek - lastWeek
 
   return (
-    <Card colSpan={3} accentColor="#ea6890" delay={0.3}>
+    <Card colSpan={3} accentColor="var(--color-primary)" delay={0.3}>
       <CardLabel text="Spending Timeline" />
       {showCharts ? (
         <ResponsiveContainer width="100%" height={200}>
           <AreaChart data={timeline} margin={{ top: 10, right: 20, left: 0, bottom: 0 }}>
             <defs>
               <linearGradient id="areaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#ea6890" stopOpacity={0.25} />
-                <stop offset="100%" stopColor="#ea6890" stopOpacity={0} />
+                <stop offset="0%" stopColor="#3B2559" stopOpacity={0.25} />
+                <stop offset="100%" stopColor="#3B2559" stopOpacity={0} />
               </linearGradient>
             </defs>
-            <XAxis dataKey="date" tick={{ fill: '#a89bc4', fontFamily: 'Inter', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#a89bc4', fontFamily: 'Inter', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
+            <XAxis dataKey="date" tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} />
+            <YAxis tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
             <Tooltip content={<CustomTooltip />} />
-            <Area type="monotone" dataKey="amount" stroke="#ea6890" strokeWidth={2} fill="url(#areaGradient)" dot={{ fill: '#ea6890', r: 4 }} />
+            <Area type="monotone" dataKey="amount" stroke="#3B2559" strokeWidth={2} fill="url(#areaGradient)" dot={{ fill: '#3B2559', r: 4 }} />
           </AreaChart>
         </ResponsiveContainer>
       ) : (
@@ -350,12 +353,12 @@ function SpendingTimelineCard({ data, showCharts }) {
             { label: 'Last Week', value: lastWeek },
           ].map(({ label, value }) => (
             <div key={label}>
-              <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '11px', color: '#a89bc4', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</p>
-              <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '28px', fontWeight: 700, color: '#efe3ff', margin: 0 }}>₹{value.toFixed(0)}</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.08em' }}>{label}</p>
+              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '28px', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>₹{value.toFixed(0)}</p>
             </div>
           ))}
           <div style={{ alignSelf: 'center' }}>
-            <span style={{ fontFamily: 'Inter, sans-serif', fontSize: '18px', fontWeight: 600, color: diff > 0 ? '#ea6890' : '#a89bc4' }}>
+            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', fontWeight: 600, color: diff > 0 ? 'var(--color-primary)' : 'var(--color-muted)' }}>
               {diff > 0 ? '↑' : '↓'} ₹{Math.abs(diff).toFixed(0)}
             </span>
           </div>
@@ -371,21 +374,21 @@ function CalmVsEmotionalCard({ data }) {
   const { calmTotal, emotionalTotal, totalSpend } = data
   const calmPct   = totalSpend ? (calmTotal / totalSpend) * 100 : 50
   return (
-    <Card colSpan={1} accentColor="#c4b5fd" delay={0.35}>
+    <Card colSpan={1} accentColor="var(--color-muted)" delay={0.35}>
       <CardLabel text="Calm vs Emotional" />
       <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '16px' }}>
         <div>
-          <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '24px', fontWeight: 700, color: '#c4b5fd', margin: '0 0 4px' }}>₹{calmTotal.toFixed(0)}</p>
-          <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '8px', color: '#a89bc4', margin: 0 }}>calm</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '24px', fontWeight: 700, color: 'var(--color-muted)', margin: '0 0 4px' }}>₹{calmTotal.toFixed(0)}</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>calm</p>
         </div>
         <div style={{ textAlign: 'right' }}>
-          <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '24px', fontWeight: 700, color: '#ea6890', margin: '0 0 4px' }}>₹{emotionalTotal.toFixed(0)}</p>
-          <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '8px', color: '#a89bc4', margin: 0 }}>emotional</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '24px', fontWeight: 700, color: 'var(--color-primary)', margin: '0 0 4px' }}>₹{emotionalTotal.toFixed(0)}</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>emotional</p>
         </div>
       </div>
       <div style={{ width: '100%', height: '6px', borderRadius: '3px', overflow: 'hidden', display: 'flex' }}>
-        <div style={{ width: `${calmPct}%`, backgroundColor: '#c4b5fd', transition: 'width 0.6s ease' }} />
-        <div style={{ flex: 1, backgroundColor: '#ea6890' }} />
+        <div style={{ width: `${calmPct}%`, backgroundColor: 'var(--color-muted)', transition: 'width 0.6s ease' }} />
+        <div style={{ flex: 1, backgroundColor: 'var(--color-primary)' }} />
       </div>
     </Card>
   )
@@ -399,23 +402,23 @@ function DiscretionaryCard({ data }) {
   const necPct  = totalSpend ? ((necessaryTotal / totalSpend) * 100).toFixed(0) : 0
 
   return (
-    <Card colSpan={2} accentColor="#a89bc4" delay={0.4}>
+    <Card colSpan={2} accentColor="var(--color-muted)" delay={0.4}>
       <CardLabel text="Discretionary vs Necessary" />
       <div style={{ display: 'flex', gap: '40px', marginBottom: '16px' }}>
         <div>
-          <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '36px', fontWeight: 700, color: '#ea6890', margin: '0 0 4px' }}>{discPct}%</p>
-          <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '7px', color: '#a89bc4', margin: 0 }}>discretionary</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '36px', fontWeight: 700, color: 'var(--color-primary)', margin: '0 0 4px' }}>{discPct}%</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>discretionary</p>
         </div>
         <div>
-          <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '36px', fontWeight: 700, color: '#a89bc4', margin: '0 0 4px' }}>{necPct}%</p>
-          <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '7px', color: '#a89bc4', margin: 0 }}>necessary</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '36px', fontWeight: 700, color: 'var(--color-muted)', margin: '0 0 4px' }}>{necPct}%</p>
+          <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>necessary</p>
         </div>
       </div>
       <div style={{ width: '100%', height: '6px', borderRadius: '3px', overflow: 'hidden', display: 'flex', marginBottom: '12px' }}>
-        <div style={{ width: `${discPct}%`, backgroundColor: '#ea6890', transition: 'width 0.6s ease' }} />
-        <div style={{ flex: 1, backgroundColor: '#a89bc4' }} />
+        <div style={{ width: `${discPct}%`, backgroundColor: 'var(--color-primary)', transition: 'width 0.6s ease' }} />
+        <div style={{ flex: 1, backgroundColor: 'var(--color-muted)' }} />
       </div>
-      <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '10px', color: 'rgba(168,155,196,0.25)', fontStyle: 'italic', margin: 0 }}>
+      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '10px', color: 'rgba(107,100,120,0.25)', fontStyle: 'italic', margin: 0 }}>
         Nudges apply to discretionary spending only
       </p>
     </Card>
@@ -446,8 +449,8 @@ export default function PatternsScreen() {
   return (
     <div style={{
       minHeight: '100vh',
-      backgroundColor: '#0d0015',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
+      backgroundColor: 'var(--color-bg)',
+      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
       backgroundSize: '24px 24px',
       position: 'relative',
     }}>
@@ -455,9 +458,9 @@ export default function PatternsScreen() {
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
         background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          #0d0015
+          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
+          var(--color-bg)
         `,
       }} />
 
@@ -465,17 +468,17 @@ export default function PatternsScreen() {
 
         {/* Header */}
         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '28px' }}>
-          <span onClick={() => navigate('/dashboard')} style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: '#a89bc4', cursor: 'pointer' }}>←</span>
+          <span onClick={() => navigate('/dashboard')} style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-muted)', cursor: 'pointer' }}>←</span>
           <p style={{
-            fontFamily: "'Press Start 2P', monospace", fontSize: '10px',
-            background: 'linear-gradient(135deg, #ea6890, #efe3ff)',
+            fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '14px',
+            background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))',
             WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
             margin: 0,
           }}>MY PATTERNS</p>
           <span style={{
-            fontFamily: "'Press Start 2P', monospace", fontSize: '8px', color: '#ea6890',
-            backgroundColor: 'rgba(234,104,144,0.13)',
-            border: '1px solid rgba(234,104,144,0.38)',
+            fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)',
+            backgroundColor: 'rgba(59,37,89,0.13)',
+            border: '1px solid rgba(59,37,89,0.38)',
             borderRadius: '20px', padding: '4px 10px',
           }}>{transactions.length}</span>
         </div>
@@ -483,16 +486,16 @@ export default function PatternsScreen() {
         {/* Loading */}
         {loading && (
           <div style={{ textAlign: 'center', paddingTop: '80px' }}>
-            <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '9px', color: '#a89bc4', letterSpacing: '0.1em' }}>LOADING...</p>
+            <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '13px', color: 'var(--color-muted)', letterSpacing: '0.1em' }}>LOADING...</p>
           </div>
         )}
 
         {/* Empty state */}
         {!loading && !patternData && (
           <div style={{ textAlign: 'center', paddingTop: '80px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
-            <p style={{ fontFamily: "'Press Start 2P', monospace", fontSize: '10px', color: '#a89bc4', margin: 0 }}>NO PATTERNS YET</p>
-            <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: 'rgba(168,155,196,0.44)', margin: 0 }}>Log some transactions to see your patterns.</p>
-            <span onClick={() => navigate('/log')} style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: '#ea6890', cursor: 'pointer' }}>
+            <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '14px', color: 'var(--color-muted)', margin: 0 }}>NO PATTERNS YET</p>
+            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'rgba(107,100,120,0.44)', margin: 0 }}>Log some transactions to see your patterns.</p>
+            <span onClick={() => navigate('/log')} style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-primary)', cursor: 'pointer' }}>
               Log your first transaction →
             </span>
           </div>
@@ -500,11 +503,7 @@ export default function PatternsScreen() {
 
         {/* Bento grid */}
         {!loading && patternData && (
-          <div style={{
-            display: 'grid',
-            gridTemplateColumns: 'repeat(3, 1fr)',
-            gap: '16px',
-          }}>
+          <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-flow-row-dense gap-4">
             <EmotionalSpendingMap   data={patternData} showCharts={showCharts} />
             <MostTriggeringCard     data={patternData} />
             <MostExpensiveCard      data={patternData} />

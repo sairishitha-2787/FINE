@@ -21,11 +21,11 @@ const MOODS = [
 const selectStyle = {
   width: '100%',
   padding: '8px 12px',
-  backgroundColor: '#0d0015',
-  border: '1px solid rgba(168,155,196,0.25)',
+  backgroundColor: 'var(--color-bg)',
+  border: '1px solid rgba(107,100,120,0.25)',
   borderRadius: '4px',
-  color: '#efe3ff',
-  fontFamily: 'Inter, sans-serif',
+  color: 'var(--color-ink)',
+  fontFamily: 'var(--font-sans)',
   fontSize: '13px',
   outline: 'none',
   appearance: 'none',
@@ -37,9 +37,9 @@ const selectStyle = {
 function FilterLabel({ text }) {
   return (
     <p style={{
-      fontFamily: 'Inter, sans-serif',
+      fontFamily: 'var(--font-sans)',
       fontSize: '10px',
-      color: '#a89bc4',
+      color: 'var(--color-muted)',
       textTransform: 'uppercase',
       letterSpacing: '0.08em',
       margin: '0 0 5px',
@@ -67,7 +67,7 @@ function DetailModal({ tx, onClose }) {
           onClick={onClose}
           style={{
             position: 'fixed', inset: 0, zIndex: 40,
-            backgroundColor: 'rgba(13,0,21,0.5)',
+            backgroundColor: 'rgba(247,245,251,0.85)',
             backdropFilter: 'blur(4px)',
             WebkitBackdropFilter: 'blur(4px)',
           }}
@@ -86,8 +86,8 @@ function DetailModal({ tx, onClose }) {
             transform: 'translate(-50%, -50%)',
             zIndex: 50,
             width: '90%', maxWidth: '400px',
-            backgroundColor: '#1a1633',
-            border: '1px solid rgba(168,155,196,0.25)',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid rgba(107,100,120,0.25)',
             borderRadius: '8px',
             padding: '32px',
           }}
@@ -98,23 +98,23 @@ function DetailModal({ tx, onClose }) {
             style={{
               position: 'absolute', top: '16px', right: '20px',
               background: 'none', border: 'none',
-              fontFamily: 'Inter, sans-serif', fontSize: '16px',
-              color: '#a89bc4', cursor: 'pointer',
+              fontFamily: 'var(--font-sans)', fontSize: '16px',
+              color: 'var(--color-muted)', cursor: 'pointer',
             }}
           >✕</button>
 
           {/* Category */}
           <p style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: '10px', color: '#ea6890',
+            fontFamily: 'var(--font-sans)', fontWeight: 700,
+            fontSize: '14px', color: 'var(--color-primary)',
             margin: '0 0 10px', lineHeight: 1.6,
           }}>{tx.category}</p>
 
           {/* Amount */}
           <p style={{
-            fontFamily: 'Inter, sans-serif',
+            fontFamily: 'var(--font-sans)',
             fontSize: '32px', fontWeight: 700,
-            color: '#efe3ff', margin: '0 0 24px',
+            color: 'var(--color-ink)', margin: '0 0 24px',
           }}>₹{tx.amount}</p>
 
           {/* Detail rows */}
@@ -124,11 +124,11 @@ function DetailModal({ tx, onClose }) {
             {tx.note && <DetailRow label="NOTE" value={tx.note} italic />}
           </div>
 
-          <hr style={{ border: 'none', borderTop: '1px solid rgba(168,155,196,0.13)', marginBottom: '14px' }} />
+          <hr style={{ border: 'none', borderTop: '1px solid rgba(107,100,120,0.13)', marginBottom: '14px' }} />
 
           <p style={{
-            fontFamily: 'Inter, sans-serif',
-            fontSize: '10px', color: 'rgba(168,155,196,0.25)',
+            fontFamily: 'var(--font-sans)',
+            fontSize: '10px', color: 'rgba(107,100,120,0.25)',
             margin: 0,
           }}>ID: {String(tx.id).slice(0, 8)}...</p>
         </motion.div>
@@ -141,13 +141,13 @@ function DetailRow({ label, value, italic }) {
   return (
     <div>
       <p style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '8px', color: '#a89bc4',
+        fontFamily: 'var(--font-sans)', fontWeight: 700,
+        fontSize: '12px', color: 'var(--color-muted)',
         margin: '0 0 4px',
       }}>{label}</p>
       <p style={{
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '14px', color: '#efe3ff',
+        fontFamily: 'var(--font-sans)',
+        fontSize: '14px', color: 'var(--color-ink)',
         margin: 0,
         fontStyle: italic ? 'italic' : 'normal',
       }}>{value}</p>
@@ -171,8 +171,8 @@ function TransactionRow({ tx, index, onClick }) {
         display: 'flex', alignItems: 'center',
         justifyContent: 'space-between',
         padding: '16px 20px',
-        backgroundColor: hovered ? 'rgba(168,155,196,0.03)' : 'transparent',
-        borderBottom: '1px solid rgba(168,155,196,0.08)',
+        backgroundColor: hovered ? 'rgba(107,100,120,0.03)' : 'transparent',
+        borderBottom: '1px solid rgba(107,100,120,0.08)',
         cursor: 'pointer',
         transition: 'background-color 0.15s',
       }}
@@ -180,22 +180,22 @@ function TransactionRow({ tx, index, onClick }) {
       {/* Left */}
       <div>
         <p style={{
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '8px', color: '#ea6890',
+          fontFamily: 'var(--font-sans)', fontWeight: 700,
+          fontSize: '12px', color: 'var(--color-primary)',
           margin: '0 0 5px', lineHeight: 1.4,
         }}>{tx.category}</p>
         <p style={{
-          fontFamily: 'Inter, sans-serif',
-          fontSize: '12px', color: '#a89bc4',
+          fontFamily: 'var(--font-sans)',
+          fontSize: '12px', color: 'var(--color-muted)',
           margin: 0,
         }}>{tx.mood}</p>
       </div>
 
       {/* Right */}
       <p style={{
-        fontFamily: 'Inter, sans-serif',
+        fontFamily: 'var(--font-sans)',
         fontSize: '16px', fontWeight: 600,
-        color: '#efe3ff', margin: 0,
+        color: 'var(--color-ink)', margin: 0,
         flexShrink: 0,
       }}>₹{tx.amount}</p>
     </motion.div>
@@ -256,8 +256,8 @@ export default function TransactionsScreen() {
   return (
     <div style={{
       minHeight: '100vh',
-      backgroundColor: '#0d0015',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
+      backgroundColor: 'var(--color-bg)',
+      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
       backgroundSize: '24px 24px',
       position: 'relative',
     }}>
@@ -265,9 +265,9 @@ export default function TransactionsScreen() {
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
         background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          #0d0015
+          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
+          var(--color-bg)
         `,
       }} />
 
@@ -280,13 +280,13 @@ export default function TransactionsScreen() {
         }}>
           <span
             onClick={() => navigate('/dashboard')}
-            style={{ fontFamily: 'Inter, sans-serif', fontSize: '14px', color: '#a89bc4', cursor: 'pointer' }}
+            style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-muted)', cursor: 'pointer' }}
           >←</span>
 
           <p style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: '10px',
-            background: 'linear-gradient(135deg, #ea6890, #efe3ff)',
+            fontFamily: 'var(--font-sans)', fontWeight: 700,
+            fontSize: '14px',
+            background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))',
             WebkitBackgroundClip: 'text',
             WebkitTextFillColor: 'transparent',
             backgroundClip: 'text',
@@ -294,10 +294,10 @@ export default function TransactionsScreen() {
           }}>PAST TRANSACTIONS</p>
 
           <span style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: '8px', color: '#ea6890',
-            backgroundColor: 'rgba(234,104,144,0.13)',
-            border: '1px solid rgba(234,104,144,0.38)',
+            fontFamily: 'var(--font-sans)', fontWeight: 700,
+            fontSize: '12px', color: 'var(--color-primary)',
+            backgroundColor: 'rgba(59,37,89,0.13)',
+            border: '1px solid rgba(59,37,89,0.38)',
             borderRadius: '20px',
             padding: '4px 10px',
           }}>{transactions.length}</span>
@@ -311,8 +311,8 @@ export default function TransactionsScreen() {
             gap: '16px',
             marginBottom: '24px',
             padding: '20px',
-            backgroundColor: '#1a1633',
-            border: '1px solid rgba(168,155,196,0.13)',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid rgba(107,100,120,0.13)',
             borderRadius: '8px',
           }}>
             {/* Category */}
@@ -346,7 +346,7 @@ export default function TransactionsScreen() {
                     position: 'absolute', width: '100%',
                     appearance: 'none', WebkitAppearance: 'none',
                     background: 'transparent', outline: 'none',
-                    accentColor: '#ea6890', zIndex: 2,
+                    accentColor: 'var(--color-primary)', zIndex: 2,
                   }}
                 />
                 <input
@@ -358,7 +358,7 @@ export default function TransactionsScreen() {
                     position: 'absolute', width: '100%',
                     appearance: 'none', WebkitAppearance: 'none',
                     background: 'transparent', outline: 'none',
-                    accentColor: '#ea6890', zIndex: 1,
+                    accentColor: 'var(--color-primary)', zIndex: 1,
                   }}
                 />
               </div>
@@ -370,16 +370,16 @@ export default function TransactionsScreen() {
         {loading ? (
           <div style={{ textAlign: 'center', paddingTop: '80px' }}>
             <p style={{
-              fontFamily: "'Press Start 2P', monospace",
-              fontSize: '9px', color: '#a89bc4', letterSpacing: '0.1em',
+              fontFamily: 'var(--font-sans)', fontWeight: 700,
+              fontSize: '13px', color: 'var(--color-muted)', letterSpacing: '0.1em',
             }}>LOADING...</p>
           </div>
         ) : transactions.length === 0 || filtered.length === 0 ? (
           <EmptyState hasTransactions={transactions.length > 0} navigate={navigate} />
         ) : (
           <div style={{
-            backgroundColor: '#1a1633',
-            border: '1px solid rgba(168,155,196,0.13)',
+            backgroundColor: 'var(--color-surface)',
+            border: '1px solid rgba(107,100,120,0.13)',
             borderRadius: '8px',
             overflow: 'hidden',
           }}>
@@ -412,14 +412,14 @@ function EmptyState({ hasTransactions, navigate }) {
   return (
     <div style={{ textAlign: 'center', paddingTop: '80px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
       <p style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '10px', color: '#a89bc4', margin: 0,
+        fontFamily: 'var(--font-sans)', fontWeight: 700,
+        fontSize: '14px', color: 'var(--color-muted)', margin: 0,
       }}>
         {hasTransactions ? 'NO MATCHES' : 'NO TRANSACTIONS YET'}
       </p>
       <p style={{
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '14px', color: 'rgba(168,155,196,0.44)', margin: 0,
+        fontFamily: 'var(--font-sans)',
+        fontSize: '14px', color: 'rgba(107,100,120,0.44)', margin: 0,
       }}>
         {hasTransactions
           ? 'Try adjusting your filters.'
@@ -429,8 +429,8 @@ function EmptyState({ hasTransactions, navigate }) {
         <span
           onClick={() => navigate('/log')}
           style={{
-            fontFamily: 'Inter, sans-serif',
-            fontSize: '14px', color: '#ea6890', cursor: 'pointer',
+            fontFamily: 'var(--font-sans)',
+            fontSize: '14px', color: 'var(--color-primary)', cursor: 'pointer',
           }}
         >
           Log your first transaction →
@@ -441,12 +441,12 @@ function EmptyState({ hasTransactions, navigate }) {
         style={{
           marginTop: '8px',
           background: 'transparent',
-          border: '1px solid rgba(168,155,196,0.25)',
+          border: '1px solid rgba(107,100,120,0.25)',
           borderRadius: '4px',
           padding: '10px 20px',
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '8px',
-          color: '#a89bc4',
+          fontFamily: 'var(--font-sans)', fontWeight: 700,
+          fontSize: '12px',
+          color: 'var(--color-muted)',
           cursor: 'pointer',
         }}
       >← Back to Dashboard</button>

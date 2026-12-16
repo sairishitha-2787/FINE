@@ -1,6 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
+import Wordmark from '../components/ui/Wordmark'
+import Character from '../components/Character'
 
 export default function LoginScreen() {
   const navigate = useNavigate()
@@ -31,10 +33,11 @@ export default function LoginScreen() {
   return (
     <div style={{
       minHeight: '100vh',
-      backgroundColor: '#0d0015',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
+      backgroundColor: 'var(--color-bg)',
+      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
       backgroundSize: '24px 24px',
       display: 'flex',
+      flexDirection: 'column',
       alignItems: 'center',
       justifyContent: 'center',
       padding: '24px',
@@ -44,53 +47,48 @@ export default function LoginScreen() {
       <div style={{
         position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
         background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          #0d0015
+          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
+          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
+          var(--color-bg)
         `,
       }} />
 
-      {/* Card */}
-      <div style={{
+      {/* Cat above the card from 768px */}
+      <div className="hidden md:block relative z-[1] mb-4">
+        <Character kind="cat" mood="Calm" size={96} />
+      </div>
+
+      {/* Card: 420px on phones, 480px from 768px */}
+      <div className="max-w-[420px] md:max-w-[480px]" style={{
         position: 'relative', zIndex: 1,
         width: '100%',
-        maxWidth: '420px',
-        backgroundColor: '#1a1633',
-        border: '1px solid rgba(168,155,196,0.19)',
+        backgroundColor: 'var(--color-surface)',
+        border: '1px solid rgba(107,100,120,0.19)',
         borderRadius: '8px',
         padding: '40px',
-        boxShadow: '0 0 40px #292451',
+        boxShadow: 'var(--shadow-card)',
       }}>
 
         {/* Brand */}
-        <p style={{
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '28px',
-          background: 'linear-gradient(135deg, #ea6890, #efe3ff)',
-          WebkitBackgroundClip: 'text',
-          WebkitTextFillColor: 'transparent',
-          backgroundClip: 'text',
-          textAlign: 'center',
-          margin: '0 0 10px',
-        }}>FINE</p>
+        <Wordmark as="p" style={{ textAlign: 'center', margin: '0 0 10px' }} />
 
         <p style={{
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: 'var(--font-sans)',
           fontWeight: 300,
           fontSize: '10px',
           letterSpacing: '0.3em',
           textTransform: 'uppercase',
-          color: '#a89bc4',
+          color: 'var(--color-muted)',
           textAlign: 'center',
           margin: '0 0 24px',
         }}>Finance Intelligent Ecosystem</p>
 
-        <hr style={{ border: 'none', borderTop: '1px solid rgba(168,155,196,0.13)', marginBottom: '28px' }} />
+        <hr style={{ border: 'none', borderTop: '1px solid rgba(107,100,120,0.13)', marginBottom: '28px' }} />
 
         <p style={{
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '11px',
-          color: '#efe3ff',
+          fontFamily: 'var(--font-sans)', fontWeight: 700,
+          fontSize: '14px',
+          color: 'var(--color-ink)',
           textAlign: 'center',
           margin: '0 0 28px',
         }}>SIGN IN</p>
@@ -112,7 +110,7 @@ export default function LoginScreen() {
           />
 
           {error && (
-            <p style={{ fontFamily: 'Inter, sans-serif', fontSize: '13px', color: '#ea6890', margin: 0 }}>
+            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--color-primary)', margin: 0 }}>
               {error}
             </p>
           )}
@@ -121,9 +119,9 @@ export default function LoginScreen() {
         </form>
 
         <p style={{
-          fontFamily: 'Inter, sans-serif',
+          fontFamily: 'var(--font-sans)',
           fontSize: '13px',
-          color: '#a89bc4',
+          color: 'var(--color-muted)',
           textAlign: 'center',
           marginTop: '24px',
           marginBottom: 0,
@@ -131,7 +129,7 @@ export default function LoginScreen() {
           Don't have an account?{' '}
           <span
             onClick={() => navigate('/signup')}
-            style={{ color: '#ea6890', cursor: 'pointer' }}
+            style={{ color: 'var(--color-primary)', cursor: 'pointer' }}
           >
             Sign Up
           </span>
@@ -146,9 +144,9 @@ function Field({ label, type, value, placeholder, onChange }) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
       <label style={{
-        fontFamily: 'Inter, sans-serif',
+        fontFamily: 'var(--font-sans)',
         fontSize: '11px',
-        color: '#a89bc4',
+        color: 'var(--color-muted)',
         textTransform: 'uppercase',
         letterSpacing: '0.1em',
       }}>{label}</label>
@@ -163,14 +161,14 @@ function Field({ label, type, value, placeholder, onChange }) {
         style={{
           width: '100%',
           padding: '12px 16px',
-          backgroundColor: '#0d0015',
-          border: `1px solid ${focused ? '#ea6890' : 'rgba(168,155,196,0.25)'}`,
+          backgroundColor: 'var(--color-bg)',
+          border: `1px solid ${focused ? 'var(--color-primary)' : 'rgba(107,100,120,0.25)'}`,
           borderRadius: '4px',
-          color: '#efe3ff',
-          fontFamily: 'Inter, sans-serif',
+          color: 'var(--color-ink)',
+          fontFamily: 'var(--font-sans)',
           fontSize: '14px',
           outline: 'none',
-          boxShadow: focused ? '0 0 0 2px rgba(234,104,144,0.19)' : 'none',
+          boxShadow: focused ? '0 0 0 2px rgba(59,37,89,0.19)' : 'none',
           boxSizing: 'border-box',
           transition: 'border-color 0.15s, box-shadow 0.15s',
         }}
@@ -190,11 +188,11 @@ function SubmitButton({ loading, label }) {
       style={{
         width: '100%',
         padding: '14px',
-        background: 'linear-gradient(135deg, #ea6890, #a89bc4)',
+        background: 'var(--color-primary)',
         border: 'none',
         borderRadius: '4px',
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '10px',
+        fontFamily: 'var(--font-sans)', fontWeight: 700,
+        fontSize: '14px',
         color: '#fff',
         cursor: loading ? 'not-allowed' : 'pointer',
         opacity: loading ? 0.7 : 1,

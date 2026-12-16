@@ -1,477 +1,411 @@
-import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { motion, AnimatePresence } from 'framer-motion'
+import { useState, useEffect, useMemo } from 'react'
+import { Link } from 'react-router-dom'
+import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { api } from '../api/client'
+import Character from '../components/Character'
+import { Card, Button, Wordmark } from '../components/ui'
+import useMediaQuery from '../hooks/useMediaQuery'
 
-// ─── Helpers ──────────────────────────────────────────────────────────────────
+// ─── Formatting ───────────────────────────────────────────────────────────────
 
-const AVATAR_BG = {
-  'Brief':            '#ea6890',
-  'Detailed':         '#a89bc4',
-  'Visual':           'linear-gradient(135deg, #ea6890, #a89bc4)',
-  'Visual + Brief':   '#d4547a',
-  'Visual + Detailed':'#7b5ea7',
-}
+const money2 = new Intl.NumberFormat('en-IN', { minimumFractionDigits: 2, maximumFractionDigits: 2 })
+const money0 = new Intl.NumberFormat('en-IN', { maximumFractionDigits: 0 })
+const dayTime = new Intl.DateTimeFormat('en-IN', { weekday: 'short', hour: 'numeric', minute: '2-digit' })
+
+const DAY = 24 * 60 * 60 * 1000
+
+// ₹1,240 for whole rupees, ₹2,399.50 when there are paise
+const formatAmount = n => (Number.isInteger(n) ? money0 : money2).format(n)
 
 function getInitials(name = '') {
-  return name.trim().split(/\s+/).map(w => w[0]).join('').toUpperCase().slice(0, 2)
+  return name.trim().split(/\s+/).filter(Boolean).map(w => w[0]).join('').toUpperCase().slice(0, 2)
 }
 
-// ─── PixelAvatar ──────────────────────────────────────────────────────────────
-
-function PixelAvatar({ user, size = 40 }) {
-  const bg     = AVATAR_BG[user?.communication_style] ?? '#a89bc4'
-  const isGrad = bg.startsWith('linear')
-  return (
-    <div style={{
-      width: size, height: size, borderRadius: '50%',
-      background: bg,
-      backgroundImage: isGrad ? bg : undefined,
-      backgroundColor: isGrad ? undefined : bg,
-      border: '2px solid rgba(234,104,144,0.38)',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      flexShrink: 0,
-    }}>
-      <span style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: size * 0.25,
-        color: '#fff',
-        lineHeight: 1,
-      }}>{getInitials(user?.name)}</span>
-    </div>
-  )
+// Monday 00:00 local time of the week containing `ms`
+function startOfWeek(ms) {
+  const d = new Date(ms)
+  d.setHours(0, 0, 0, 0)
+  d.setDate(d.getDate() - ((d.getDay() + 6) % 7))
+  return d.getTime()
 }
 
-// ─── HamburgerIcon ────────────────────────────────────────────────────────────
+const txTime = t => new Date(t.date_time).getTime()
+const txKey = t => t.id ?? `${t.date_time}|${t.amount}|${t.category}`
 
-function HamburgerIcon() {
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '4px', cursor: 'pointer' }}>
-      {[0, 1, 2].map(i => (
-        <div key={i} style={{ width: '18px', height: '2px', backgroundColor: '#efe3ff', borderRadius: '1px' }} />
-      ))}
-    </div>
-  )
-}
+// ─── Derived numbers (from the existing /transactions data) ───────────────────
 
-// ─── Sidebar ──────────────────────────────────────────────────────────────────
+function summarise(transactions, now) {
+  const weekStart = startOfWeek(now)
+  const lastWeekStart = weekStart - 7 * DAY
+  const sameTimeLastWeek = now - 7 * DAY
 
-function Sidebar({ open, onClose, user, navigate }) {
-  const navItems = [
-    { label: 'Past Transactions', icon: '◈', path: '/transactions' },
-    { label: 'My Patterns',       icon: '◎', path: '/patterns'     },
-    { label: 'Weekly Report',     icon: '◻', path: '/weekly-report' },
-  ]
+  let thisWeek = 0
+  let lastWeekToDate = 0
+  const thisWeekTx = []
 
-  const handleSignOut = () => {
-    localStorage.clear()
-    navigate('/')
+  for (const t of transactions) {
+    const ms = txTime(t)
+    const amount = Number(t.amount) || 0
+    if (ms >= weekStart && ms <= now) {
+      thisWeek += amount
+      thisWeekTx.push(t)
+    } else if (ms >= lastWeekStart && ms <= sameTimeLastWeek) {
+      lastWeekToDate += amount
+    }
   }
 
+  // Compare against last week up to the same point in the week, so Monday isn't
+  // judged against a full seven days. Hidden when there's nothing to compare to.
+  const change = lastWeekToDate > 0
+    ? Math.round(((thisWeek - lastWeekToDate) / lastWeekToDate) * 100)
+    : null
+
+  // Most common mood this week; ties go to the mood used most recently.
+  const counts = {}
+  const latest = {}
+  for (const t of thisWeekTx) {
+    counts[t.mood] = (counts[t.mood] || 0) + 1
+    latest[t.mood] = Math.max(latest[t.mood] ?? 0, txTime(t))
+  }
+  const weekMood = Object.keys(counts).sort(
+    (a, b) => counts[b] - counts[a] || latest[b] - latest[a]
+  )[0] ?? 'Calm'
+
+  return { thisWeek, change, weekMood }
+}
+
+// ─── Header ───────────────────────────────────────────────────────────────────
+
+function Header({ user }) {
   return (
-    <AnimatePresence>
-      {open && (
-        <>
-          {/* Backdrop */}
-          <motion.div
-            key="backdrop"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
-            style={{
-              position: 'fixed', inset: 0, zIndex: 40,
-              backgroundColor: 'rgba(13,0,21,0.7)',
-            }}
-          />
-
-          {/* Panel */}
-          <motion.div
-            key="sidebar"
-            initial={{ x: -280 }}
-            animate={{ x: 0 }}
-            exit={{ x: -280 }}
-            transition={{ duration: 0.3, ease: 'easeInOut' }}
-            style={{
-              position: 'fixed', top: 0, left: 0, bottom: 0,
-              width: '280px', zIndex: 50,
-              backgroundColor: '#1a1633',
-              borderRight: '1px solid rgba(168,155,196,0.19)',
-              display: 'flex', flexDirection: 'column',
-              overflowY: 'auto',
-            }}
-          >
-            {/* Profile section */}
-            <div style={{ padding: '28px 24px 20px', display: 'flex', flexDirection: 'column', gap: '10px' }}>
-              <PixelAvatar user={user} size={60} />
-              <div>
-                <p style={{
-                  fontFamily: 'Inter, sans-serif', fontWeight: 600,
-                  fontSize: '16px', color: '#efe3ff', margin: '0 0 4px',
-                }}>{user?.name || '—'}</p>
-                <p style={{
-                  fontFamily: 'Inter, sans-serif', fontSize: '12px',
-                  color: '#a89bc4', margin: '0 0 10px',
-                }}>{user?.email || '—'}</p>
-                {user?.communication_style && (
-                  <span style={{
-                    fontFamily: "'Press Start 2P', monospace",
-                    fontSize: '9px', color: '#ea6890',
-                    border: '1px solid rgba(234,104,144,0.38)',
-                    borderRadius: '20px', padding: '4px 8px',
-                  }}>{user.communication_style}</span>
-                )}
-              </div>
-            </div>
-
-            <hr style={{ border: 'none', borderTop: '1px solid rgba(168,155,196,0.13)', margin: '0 24px' }} />
-
-            {/* Nav items */}
-            <nav style={{ padding: '8px 0', flex: 1 }}>
-              {navItems.map(item => (
-                <SidebarItem key={item.path} icon={item.icon} label={item.label}
-                  onClick={() => { onClose(); navigate(item.path) }} />
-              ))}
-            </nav>
-
-            <hr style={{ border: 'none', borderTop: '1px solid rgba(168,155,196,0.13)', margin: '0 24px' }} />
-
-            {/* Bottom actions */}
-            <div style={{ padding: '8px 0 24px' }}>
-              <SidebarItem icon="⚙" label="Settings"
-                onClick={() => { onClose(); navigate('/settings') }} />
-              <SidebarItem icon="⏻" label="Sign Out"
-                onClick={handleSignOut} accent />
-            </div>
-          </motion.div>
-        </>
-      )}
-    </AnimatePresence>
+    <header className="flex items-center justify-between h-10">
+      <Wordmark className="md:hidden" />
+      <Link
+        to="/settings"
+        aria-label="Settings"
+        className="ml-auto size-10 rounded-pill bg-primary text-white flex items-center justify-center text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        {getInitials(user?.name) || '·'}
+      </Link>
+    </header>
   )
 }
 
-function SidebarItem({ icon, label, onClick, accent }) {
-  const [hovered, setHovered] = useState(false)
+// ─── Weekly total ─────────────────────────────────────────────────────────────
+
+function ChangePill({ change }) {
+  if (change === null) return null
+  const down = change <= 0
+  const text = change === 0
+    ? 'Same as last week'
+    : `${down ? '↓' : '↑'} ${Math.abs(change)}% vs last week`
   return (
-    <div
-      onClick={onClick}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'flex', alignItems: 'center', gap: '14px',
-        padding: '14px 24px',
-        cursor: 'pointer',
-        backgroundColor: hovered ? 'rgba(168,155,196,0.06)' : 'transparent',
-        borderLeft: hovered ? '3px solid #ea6890' : '3px solid transparent',
-        transition: 'background-color 0.15s, border-color 0.15s',
-      }}
+    <span
+      className="inline-flex items-center h-7 px-3 rounded-pill text-xs font-semibold mt-3"
+      style={down ? { background: '#E3F4EA', color: '#1F6E50' } : { background: '#FCE4EC', color: '#B8325A' }}
     >
-      <span style={{ fontSize: '16px', width: '20px', textAlign: 'center', opacity: 0.8 }}>{icon}</span>
-      <span style={{
-        fontFamily: 'Inter, sans-serif', fontSize: '14px',
-        color: accent
-          ? (hovered ? '#ea6890' : 'rgba(234,104,144,0.5)')
-          : (hovered ? '#ea6890' : '#efe3ff'),
-        transition: 'color 0.15s',
-      }}>{label}</span>
-    </div>
+      {text}
+    </span>
   )
 }
 
-// ─── Navbar ───────────────────────────────────────────────────────────────────
+function WeeklyTotal({ firstName, summary }) {
+  const [rupees, paise] = money2.format(summary.thisWeek).split('.')
+  // Very large totals step down a size so they never collide with the star.
+  const big = rupees.length > 8
+  const desktop = useMediaQuery('(min-width: 1024px)')
+  const fiSize = desktop ? 160 : 112
 
-function Navbar({ onMenuClick, user }) {
   return (
-    <nav style={{
-      position: 'fixed', top: 0, left: 0, right: 0, zIndex: 30,
-      display: 'flex', alignItems: 'center', justifyContent: 'space-between',
-      padding: '0 24px',
-      height: '60px',
-      backdropFilter: 'blur(12px)',
-      WebkitBackdropFilter: 'blur(12px)',
-      backgroundColor: 'rgba(13,0,21,0.5)',
-      borderBottom: '1px solid rgba(168,155,196,0.13)',
-    }}>
-      <button onClick={onMenuClick} style={{ background: 'none', border: 'none', padding: '4px', cursor: 'pointer' }}>
-        <HamburgerIcon />
-      </button>
+    <section className="flex items-start gap-3" aria-label="This week's spending">
+      <div className="flex-1 min-w-0">
+        <p className="text-base text-muted">Hi {firstName}, this week</p>
+        <p
+          className={`font-bold text-ink leading-none tracking-tight mt-2 ${
+            big ? 'text-[34px] lg:text-[44px]' : 'text-[44px] lg:text-[56px]'
+          }`}
+        >
+          ₹{rupees}
+          <span className="text-subtle" style={{ fontSize: big ? 22 : 28 }}>.{paise}</span>
+        </p>
+        <ChangePill change={summary.change} />
+      </div>
 
-      <span style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '20px',
-        background: 'linear-gradient(135deg, #ea6890, #efe3ff)',
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        backgroundClip: 'text',
-        position: 'absolute', left: '50%', transform: 'translateX(-50%)',
-      }}>FINE</span>
-
-      <PixelAvatar user={user} size={38} />
-    </nav>
+      <div className="flex flex-col items-center shrink-0" style={{ width: fiSize }}>
+        <Character kind="star" mood={summary.weekMood} size={fiSize} />
+        <p className="text-xs text-muted mt-3 text-center">
+          Fi feels {summary.weekMood.toLowerCase()} this week
+        </p>
+      </div>
+    </section>
   )
 }
 
-// ─── Empty State ──────────────────────────────────────────────────────────────
+// ─── "Was it worth it?" check-in ──────────────────────────────────────────────
 
-const STEPS_COPY = [
-  { num: '01', title: 'LOG A TRANSACTION', body: 'Record what you spent and how you were feeling' },
-  { num: '02', title: 'TAG YOUR MOOD',     body: 'Tell FINE your emotional state when you spent'  },
-  { num: '03', title: 'SEE YOUR PATTERNS', body: 'Discover which emotions drive your spending'    },
+const PIGGY = {
+  'Worth it': { mood: 'Celebratory', line: 'Piggy loves a good buy' },
+  Neutral:    { mood: 'Calm',        line: 'Fair enough, says Piggy' },
+  Regret:     { mood: 'Sad',         line: 'Piggy will remember this one' },
+  none:       { mood: 'Excited',     line: 'Piggy wants to know' },
+}
+
+const ANSWERS = [
+  { label: 'Worth it', color: '#1F6E50' },
+  { label: 'Neutral',  color: 'var(--color-ink)' },
+  { label: 'Regret',   color: '#B8325A' },
 ]
 
-function EmptyState({ user, navigate }) {
+const VISIBLE_ITEMS = 3
+
+function CheckInItem({ tx, onAnswer, reduceMotion }) {
+  const title = tx.note?.trim() || tx.category
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.5 }}
-      style={{
-        display: 'flex', flexDirection: 'column', alignItems: 'center',
-        textAlign: 'center', padding: '0 24px',
-      }}
+    <motion.li
+      layout={!reduceMotion}
+      initial={false}
+      exit={{ height: 0, opacity: 0 }}
+      transition={{ duration: reduceMotion ? 0 : 0.2, ease: 'easeOut' }}
+      className="overflow-hidden list-none"
     >
-      {/* Welcome */}
-      <p style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '10px', color: '#a89bc4',
-        letterSpacing: '0.1em', margin: '0 0 8px',
-      }}>WELCOME,</p>
-
-      <h1 style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: 'clamp(2rem, 5vw, 3.5rem)',
-        background: 'linear-gradient(135deg, #ea6890, #efe3ff, #a89bc4)',
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        backgroundClip: 'text',
-        lineHeight: 1.3, margin: '0 0 20px',
-      }}>{user?.name?.split(' ')[0]?.toUpperCase() || 'THERE'}</h1>
-
-      <p style={{
-        fontFamily: 'Inter, sans-serif', fontSize: '16px',
-        color: '#a89bc4', fontStyle: 'italic',
-        margin: '0 0 40px',
-      }}>Let's understand your spending.</p>
-
-      {/* Walkthrough steps */}
-      <div style={{ position: 'relative', width: '100%', maxWidth: '400px', marginBottom: '40px' }}>
-        {/* Dashed connector line */}
-        <div style={{
-          position: 'absolute',
-          left: '19px', top: '28px',
-          bottom: '28px',
-          borderLeft: '2px dashed rgba(168,155,196,0.19)',
-          zIndex: 0,
-        }} />
-
-        <div style={{ display: 'flex', flexDirection: 'column', gap: '16px' }}>
-          {STEPS_COPY.map((s, i) => (
-            <motion.div
-              key={s.num}
-              initial={{ opacity: 0, x: -16 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: 0.3 + i * 0.3, duration: 0.4 }}
-              style={{
-                position: 'relative', zIndex: 1,
-                backgroundColor: '#1a1633',
-                border: '1px solid rgba(168,155,196,0.19)',
-                borderRadius: '8px',
-                padding: '20px',
-                textAlign: 'left',
-                display: 'flex', gap: '16px', alignItems: 'flex-start',
-              }}
+      <div className="border-t border-line py-4">
+        <div className="flex items-baseline justify-between gap-3">
+          <p className="text-md font-semibold text-ink truncate">{title}</p>
+          <p className="text-md font-semibold text-ink shrink-0">₹{formatAmount(Number(tx.amount) || 0)}</p>
+        </div>
+        <p className="text-sm text-muted mt-1">
+          {tx.category} · {tx.mood} · {dayTime.format(new Date(tx.date_time))}
+        </p>
+        <div className="flex gap-2 mt-3">
+          {ANSWERS.map(a => (
+            <Button
+              key={a.label}
+              variant="outline"
+              className="flex-1 px-2"
+              style={{ color: a.color }}
+              onClick={() => onAnswer(tx, a.label)}
             >
-              <span style={{
-                fontFamily: "'Press Start 2P', monospace",
-                fontSize: '16px', color: '#ea6890', flexShrink: 0, lineHeight: 1,
-              }}>{s.num}</span>
-              <div>
-                <p style={{
-                  fontFamily: "'Press Start 2P', monospace",
-                  fontSize: '9px', color: '#efe3ff',
-                  margin: '0 0 8px', lineHeight: 1.6,
-                }}>{s.title}</p>
-                <p style={{
-                  fontFamily: 'Inter, sans-serif',
-                  fontSize: '13px', color: '#a89bc4',
-                  margin: 0, lineHeight: 1.6,
-                }}>{s.body}</p>
-              </div>
-            </motion.div>
+              {a.label}
+            </Button>
           ))}
         </div>
       </div>
-
-      {/* CTA */}
-      <motion.button
-        animate={{ scale: [1, 1.02, 1] }}
-        transition={{ duration: 2, repeat: Infinity, ease: 'easeInOut' }}
-        onClick={() => navigate('/log')}
-        style={{
-          background: 'linear-gradient(135deg, #ea6890, #a89bc4)',
-          border: 'none', borderRadius: '4px',
-          padding: '16px 28px',
-          fontFamily: "'Press Start 2P', monospace",
-          fontSize: '9px', color: '#fff',
-          cursor: 'pointer', letterSpacing: '0.05em',
-        }}
-      >
-        LOG YOUR FIRST TRANSACTION →
-      </motion.button>
-    </motion.div>
+    </motion.li>
   )
 }
 
-// ─── Loaded State ─────────────────────────────────────────────────────────────
+function CheckInCard({ pending, lastAnswer, onAnswer }) {
+  const reduceMotion = useReducedMotion()
+  const piggy = PIGGY[lastAnswer ?? 'none']
+  const n = pending.length
 
-const NAV_CARDS = [
-  { title: 'PAST TRANSACTIONS', body: 'View your spending history',      path: '/transactions' },
-  { title: 'MY PATTERNS',       body: 'See your emotional spending',     path: '/patterns'     },
-  { title: 'WEEKLY REPORT',     body: "This week's summary",             path: '/weekly-report' },
-  { title: 'LOG TRANSACTION',   body: 'Record a new spend',              path: '/log'          },
-]
-
-function LoadedState({ user, navigate }) {
   return (
-    <motion.div
-      initial={{ opacity: 0 }}
-      animate={{ opacity: 1 }}
-      transition={{ duration: 0.4 }}
-      style={{ width: '100%', maxWidth: '600px', padding: '0 24px' }}
-    >
-      <p style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '9px', color: '#a89bc4',
-        letterSpacing: '0.1em', margin: '0 0 8px',
-      }}>WELCOME BACK,</p>
-
-      <h1 style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: 'clamp(1.6rem, 4vw, 2.8rem)',
-        background: 'linear-gradient(135deg, #ea6890, #efe3ff, #a89bc4)',
-        WebkitBackgroundClip: 'text',
-        WebkitTextFillColor: 'transparent',
-        backgroundClip: 'text',
-        lineHeight: 1.3, margin: '0 0 32px',
-      }}>{user?.name?.split(' ')[0]?.toUpperCase() || 'THERE'}</h1>
-
-      <div style={{
-        display: 'grid',
-        gridTemplateColumns: 'repeat(auto-fill, minmax(240px, 1fr))',
-        gap: '16px',
-      }}>
-        {NAV_CARDS.map((card, i) => (
-          <NavCard key={card.path} card={card} delay={i * 0.08} navigate={navigate} />
-        ))}
+    <Card as="section" aria-labelledby="checkin-title">
+      <div className="flex items-center gap-3">
+        <Character kind="piggy" mood={piggy.mood} size={52} />
+        <div className="flex-1 min-w-0">
+          <h2 id="checkin-title" className="text-lg font-bold text-ink leading-tight">Was it worth it?</h2>
+          <p className="text-sm text-muted" aria-live="polite">{piggy.line}</p>
+        </div>
+        <p className="text-xs font-semibold text-muted shrink-0">
+          {n > 0 ? `${n} to answer` : 'All done'}
+        </p>
       </div>
-    </motion.div>
+
+      {n > 0 ? (
+        <ul className="mt-4 p-0 m-0">
+          <AnimatePresence initial={false}>
+            {pending.slice(0, VISIBLE_ITEMS).map(tx => (
+              <CheckInItem key={txKey(tx)} tx={tx} onAnswer={onAnswer} reduceMotion={reduceMotion} />
+            ))}
+          </AnimatePresence>
+        </ul>
+      ) : (
+        <div className="flex items-center gap-4 border-t border-line mt-4 pt-4">
+          <Character kind="cat" mood="Calm" size={64} />
+          <p className="text-base text-muted">All caught up. Log a spend and check back in a day.</p>
+        </div>
+      )}
+    </Card>
   )
 }
 
-function NavCard({ card, delay, navigate }) {
-  const [hovered, setHovered] = useState(false)
+// ─── Pattern insight ──────────────────────────────────────────────────────────
+
+function PatternInsightCard({ sentence }) {
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 12 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.3 }}
-      onClick={() => navigate(card.path)}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        backgroundColor: hovered ? 'rgba(234,104,144,0.03)' : '#1a1633',
-        border: `1px solid ${hovered ? '#ea6890' : 'rgba(168,155,196,0.19)'}`,
-        borderTop: `3px solid #ea6890`,
-        borderRadius: '8px',
-        padding: '24px',
-        cursor: 'pointer',
-        transition: 'border-color 0.15s, background-color 0.15s',
-      }}
+    <section
+      className="rounded-card p-5"
+      style={{ background: 'linear-gradient(160deg, #3A1F33, #120A10)', color: '#F7EEF4' }}
     >
-      <p style={{
-        fontFamily: "'Press Start 2P', monospace",
-        fontSize: '9px', color: '#efe3ff',
-        margin: '0 0 10px', lineHeight: 1.6,
-      }}>{card.title}</p>
-      <p style={{
-        fontFamily: 'Inter, sans-serif',
-        fontSize: '13px', color: '#a89bc4',
-        margin: 0, lineHeight: 1.5,
-      }}>{card.body}</p>
-    </motion.div>
+      <p className="text-xs font-semibold uppercase tracking-[0.12em]" style={{ color: '#E9C9DA' }}>
+        Your pattern
+      </p>
+      <p className="text-md font-semibold mt-2">{sentence}</p>
+      <Link
+        to="/patterns"
+        className="inline-block text-base font-semibold mt-4 rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[#FFB3CF]"
+        style={{ color: '#FFB3CF' }}
+      >
+        See Patterns →
+      </Link>
+    </section>
+  )
+}
+
+// ─── Recent spends (desktop right column) ─────────────────────────────────────
+
+const RECENT_COUNT = 5
+
+function RecentSpends({ transactions, className = '' }) {
+  const recent = [...transactions].sort((a, b) => txTime(b) - txTime(a)).slice(0, RECENT_COUNT)
+  return (
+    <Card as="section" aria-labelledby="recent-title" className={className}>
+      <div className="flex items-baseline justify-between">
+        <h2 id="recent-title" className="text-lg font-bold text-ink">Recent spends</h2>
+        <Link
+          to="/transactions"
+          className="text-sm font-semibold text-primary rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        >
+          See all →
+        </Link>
+      </div>
+      {recent.length === 0 ? (
+        <p className="text-base text-muted mt-4">No spends yet. Log one and it shows up here.</p>
+      ) : (
+        <ul className="mt-2 p-0 m-0 list-none">
+          {recent.map(tx => (
+            <li key={txKey(tx)} className="flex items-center justify-between gap-3 border-t border-line py-3 first:border-t-0">
+              <div className="min-w-0">
+                <p className="text-base font-semibold text-ink truncate">{tx.note?.trim() || tx.category}</p>
+                <p className="text-sm text-muted truncate">
+                  {tx.category} · {tx.mood} · {dayTime.format(new Date(tx.date_time))}
+                </p>
+              </div>
+              <p className="text-base font-semibold text-ink shrink-0">₹{formatAmount(Number(tx.amount) || 0)}</p>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Card>
+  )
+}
+
+// Layout: one column below 1024px, then 7 + 5 of a 12-column grid.
+const GRID = 'flex flex-col gap-6 lg:grid lg:grid-cols-12 lg:items-start'
+const LEFT = 'flex flex-col gap-6 lg:col-span-7'
+// The right column only shows below 1024px when it has the pattern card in it.
+const right = hasInsight => `flex-col gap-6 lg:col-span-5 lg:flex ${hasInsight ? 'flex' : 'hidden'}`
+
+// ─── Loading / error ──────────────────────────────────────────────────────────
+
+function Skeleton({ className = '', style }) {
+  return <div className={`bg-line rounded-field motion-safe:animate-pulse ${className}`} style={style} />
+}
+
+function HomeSkeleton({ withInsight }) {
+  return (
+    <div aria-busy="true" aria-label="Loading your week" className={GRID}>
+      <div className={LEFT}>
+        <div className="flex items-start gap-3">
+          <div className="flex-1">
+            <Skeleton className="h-4 w-36" />
+            <Skeleton className="h-11 lg:h-14 w-48 lg:w-64 mt-3" />
+            <Skeleton className="h-7 w-32 mt-3 rounded-pill" />
+          </div>
+          <Skeleton className="rounded-pill size-[112px] lg:size-40" />
+        </div>
+        <Skeleton className="h-64 rounded-card" />
+      </div>
+      <div className={right(withInsight)}>
+        {withInsight && <Skeleton className="h-36 rounded-card" />}
+        <Skeleton className="hidden lg:block h-72 rounded-card" />
+      </div>
+    </div>
+  )
+}
+
+// Stand-in until the shared LoadError component (F3 / U5) exists.
+function LoadError({ onRetry }) {
+  return (
+    <Card className="flex flex-col items-center text-center gap-3" role="alert">
+      <Character kind="cat" mood="Sad" size={72} />
+      <p className="text-md font-semibold text-ink">Couldn't load your week</p>
+      <p className="text-sm text-muted">Check your connection and try again.</p>
+      <Button variant="outline" onClick={onRetry}>Try again</Button>
+    </Card>
   )
 }
 
 // ─── DashboardScreen ──────────────────────────────────────────────────────────
 
 export default function DashboardScreen() {
-  const navigate = useNavigate()
-  const [user, setUser]                   = useState(null)
-  const [hasTransactions, setHasTransactions] = useState(false)
-  const [sidebarOpen, setSidebarOpen]     = useState(false)
-  const [loading, setLoading]             = useState(true)
+  const [user] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
+  const [status, setStatus] = useState('loading') // loading | ready | error
+  const [data, setData] = useState({ transactions: [], now: 0 })
+  const [attempt, setAttempt] = useState(0)
+
+  // Check-in answers live in this session only until F10 adds the data logic.
+  const [answered, setAnswered] = useState(() => new Set())
+  const [lastAnswer, setLastAnswer] = useState(null)
 
   useEffect(() => {
-    const stored = localStorage.getItem('user')
-    if (stored) setUser(JSON.parse(stored))
-
+    let cancelled = false
     api.getTransactions()
-      .then(data => {
-        const list = data?.transactions
-        if (Array.isArray(list) && list.length > 0) setHasTransactions(true)
+      .then(res => {
+        if (cancelled || res === undefined) return // undefined: 401, already redirecting
+        if (!Array.isArray(res?.transactions)) { setStatus('error'); return }
+        setData({ transactions: res.transactions, now: Date.now() })
+        setStatus('ready')
       })
-      .catch(() => {})
-      .finally(() => setLoading(false))
-  }, [])
+      .catch(() => { if (!cancelled) setStatus('error') })
+    return () => { cancelled = true }
+  }, [attempt])
+
+  const retry = () => {
+    setStatus('loading')
+    setAttempt(a => a + 1)
+  }
+
+  const summary = useMemo(() => summarise(data.transactions, data.now), [data])
+
+  // Placeholder for F10: spends from the last 7 days that are at least a day old.
+  const pending = useMemo(() => data.transactions.filter(t => {
+    const ms = txTime(t)
+    return ms <= data.now - DAY && ms >= data.now - 7 * DAY && !answered.has(txKey(t))
+  }), [data, answered])
+
+  const answer = (tx, label) => {
+    setAnswered(prev => new Set(prev).add(txKey(tx)))
+    setLastAnswer(label)
+  }
+
+  // F11 (regret rate) isn't built yet, so the pattern card stays hidden.
+  const insightSentence = null
+
+  const firstName = user?.name?.trim().split(/\s+/)[0] || 'there'
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: '#0d0015',
-      backgroundImage: 'radial-gradient(circle, rgba(168,155,196,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
-      position: 'relative',
-    }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, rgba(41,36,81,0.9)  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, rgba(61,26,74,0.7)  0%, transparent 60%),
-          #0d0015
-        `,
-      }} />
+    <div className="min-h-screen bg-bg">
+      {/* Phone: 430px column. 768-1023px: one 720px column. >= 1024px: 12-column grid. */}
+      <main className="app-column pt-5 flex flex-col gap-6 md:max-w-[720px] md:px-0 md:pt-0 lg:max-w-none">
+        <Header user={user} />
 
-      <Navbar onMenuClick={() => setSidebarOpen(true)} user={user} />
+        {status === 'loading' && <HomeSkeleton withInsight={Boolean(insightSentence)} />}
 
-      <Sidebar
-        open={sidebarOpen}
-        onClose={() => setSidebarOpen(false)}
-        user={user}
-        navigate={navigate}
-      />
+        {status === 'error' && <LoadError onRetry={retry} />}
 
-      {/* Page content */}
-      <main style={{
-        position: 'relative', zIndex: 1,
-        minHeight: '100vh',
-        display: 'flex',
-        flexDirection: 'column',
-        alignItems: 'center',
-        justifyContent: 'center',
-        paddingTop: '80px',
-        paddingBottom: '40px',
-      }}>
-        {loading ? (
-          <p style={{
-            fontFamily: "'Press Start 2P', monospace",
-            fontSize: '9px', color: '#a89bc4', letterSpacing: '0.1em',
-          }}>LOADING...</p>
-        ) : hasTransactions ? (
-          <LoadedState user={user} navigate={navigate} />
-        ) : (
-          <EmptyState user={user} navigate={navigate} />
+        {status === 'ready' && (
+          <div className={GRID}>
+            <div className={LEFT}>
+              <WeeklyTotal firstName={firstName} summary={summary} />
+              <CheckInCard pending={pending} lastAnswer={lastAnswer} onAnswer={answer} />
+            </div>
+            <div className={right(Boolean(insightSentence))}>
+              {insightSentence && <PatternInsightCard sentence={insightSentence} />}
+              <RecentSpends transactions={data.transactions} className="hidden lg:block" />
+            </div>
+          </div>
         )}
       </main>
     </div>

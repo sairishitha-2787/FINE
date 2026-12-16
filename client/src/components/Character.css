@@ -1,0 +1,115 @@
+/* Registered so the mood colours can transition smoothly. */
+@property --char-c1 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+@property --char-c2 {
+  syntax: '<color>';
+  inherits: true;
+  initial-value: #ffffff;
+}
+
+.character {
+  position: relative;
+  display: inline-block;
+  flex-shrink: 0;
+  transition: --char-c1 600ms ease, --char-c2 600ms ease;
+}
+
+/* ─── Ground shadow ─────────────────────────────────────────────────────── */
+
+.char-shadow {
+  position: absolute;
+  left: 20%;
+  right: 20%;
+  bottom: -4%;
+  height: 10%;
+  border-radius: 50%;
+  background: rgba(80, 64, 90, 0.16);
+  filter: blur(5px);
+}
+
+.char-shadow--bob  { animation: char-shadow 3.2s ease-in-out infinite; }
+.char-shadow--slow { animation: char-shadow 5.5s ease-in-out infinite; }
+
+@keyframes char-shadow {
+  0%, 100% { transform: scale(1); }
+  50%      { transform: scale(0.9); }
+}
+
+/* ─── Body motion ───────────────────────────────────────────────────────── */
+
+.char-body {
+  position: relative;
+  transform-origin: 50% 90%;
+}
+
+.char-motion--bob    { animation: char-bob 3.2s ease-in-out infinite; }
+.char-motion--slow   { animation: char-bob 5.5s ease-in-out infinite; }
+.char-motion--bounce { animation: char-bounce 1s ease-in-out infinite; }
+.char-motion--shake  { animation: char-shake 0.35s ease-in-out infinite alternate; }
+.char-motion--jitter { animation: char-jitter 0.12s linear infinite alternate; }
+.char-motion--sink   { animation: char-sink 4s ease-in-out infinite; }
+
+@keyframes char-bob {
+  0%, 100% { transform: translateY(0); }
+  50%      { transform: translateY(-6px); }
+}
+
+@keyframes char-bounce {
+  0%, 100% { transform: translateY(0) scale(1, 1); }
+  15%      { transform: translateY(0) scale(1.08, 0.92); }
+  45%      { transform: translateY(-8px) scale(0.94, 1.07); }
+  75%      { transform: translateY(0) scale(1.06, 0.94); }
+  90%      { transform: translateY(0) scale(0.99, 1.01); }
+}
+
+@keyframes char-shake {
+  from { transform: rotate(-4deg); }
+  to   { transform: rotate(4deg); }
+}
+
+@keyframes char-jitter {
+  from { transform: translate(-1px, 0.5px); }
+  to   { transform: translate(1px, -0.5px); }
+}
+
+@keyframes char-sink {
+  0%, 100% { transform: translateY(2px) rotate(-3deg); }
+  50%      { transform: translateY(6px) rotate(-5deg); }
+}
+
+/* ─── Face ──────────────────────────────────────────────────────────────── */
+
+.char-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.char-eyes--blink { animation: char-blink 4.6s ease-in-out infinite; }
+
+@keyframes char-blink {
+  0%, 95%, 100% { transform: scaleY(1); }
+  96.5%         { transform: scaleY(0.1); }
+}
+
+.char-face--in  { animation: char-fade-in 250ms ease both; }
+.char-face--out { animation: char-fade-out 250ms ease both; }
+
+@keyframes char-fade-in  { from { opacity: 0; } to { opacity: 1; } }
+@keyframes char-fade-out { from { opacity: 1; } to { opacity: 0; } }
+
+/* ─── Reduced motion: nothing moves, colour and face swap instantly ─────── */
+
+@media (prefers-reduced-motion: reduce) {
+  .character,
+  .character * {
+    animation: none !important;
+    transition: none !important;
+  }
+
+  /* the outgoing face is removed on animationend, which never fires here */
+  .char-face--out { display: none; }
+}

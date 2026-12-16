@@ -1,20 +1,96 @@
 @import "tailwindcss";
-@import url('https://fonts.googleapis.com/css2?family=Press+Start+2P&family=Inter:wght@400;500;600&display=swap');
 
-:root {
-    --bg-primary: #0d0015;
-    --bg-surface: #1a0a2e;
-    --color-primary: #7c3aed;
-    --color-accent: #ec4899;
-    --color-text: #f3e8ff;
+/* Fonts are loaded in index.html (Manrope 400-700, Press Start 2P). */
+
+@theme {
+  /* Colour */
+  --color-bg: #F7F5FB;
+  --color-surface: #FFFFFF;
+  --color-ink: #16131C;
+  --color-muted: #6B6478;
+  --color-subtle: #857D92;
+  --color-line: #EFEAF6;
+  --color-primary: #3B2559;
+  --color-worth: #1F6E50;
+  --color-regret: #B8325A;
+  --color-insight-from: #3A1F33;
+  --color-insight-to: #120A10;
+
+  /* Component borders (from the component spec) */
+  --color-border: #E2DCEC;
+  --color-border-dashed: #B6ACC8;
+
+  /* Radius */
+  --radius-card: 28px;
+  --radius-field: 16px;
+  --radius-pill: 9999px;
+
+  /* Shadow: the only shadow in the app */
+  --shadow-card: 0 12px 32px rgba(59, 37, 89, 0.08);
+
+  /* Font */
+  --font-sans: Manrope, system-ui, sans-serif;
+  --font-pixel: "Press Start 2P", monospace;
+
+  /* Type scale: 12 / 13 / 14 / 16 / 20 / 28 / 44 */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 28px;
+  --text-2xl: 44px;
+
+  /* Spacing: 4, 8, 12, 16, 20, 24, 32, 48 are multiples of this 4px unit
+     (p-1 = 4, p-2 = 8, p-3 = 12, p-4 = 16, p-5 = 20, p-6 = 24, p-8 = 32, p-12 = 48) */
+  --spacing: 4px;
+}
+
+html,
+body {
+  background-color: var(--color-bg);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
 }
 
 body {
-    background-color: #0d0015;
-    color: #f3e8ff;
-    font-family: 'Inter', sans-serif;
+  margin: 0;
+}
+
+/* Mobile-first centred column: 430px max, 20px side padding.
+   In the components layer so responsive utilities (md:, lg:) can override it. */
+@layer components {
+  .app-column {
+    width: 100%;
+    max-width: 430px;
+    margin-inline: auto;
+    padding-inline: 20px;
+    box-sizing: border-box;
+  }
+}
+
+/* Desktop-only hover: cards lift 2px, buttons darken 6%. */
+@media (hover: hover) {
+  .ui-card {
+    transition: transform 150ms ease;
+  }
+  .ui-card:hover {
+    transform: translateY(-2px);
+  }
+  .ui-btn:hover:not(:disabled) {
+    filter: brightness(0.94);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ui-card,
+  .ui-card:hover {
+    transition: none;
+    transform: none;
+  }
 }
 
 .font-pixel {
-    font-family: 'Press Start 2P', monospace;
+  font-family: var(--font-pixel);
 }
