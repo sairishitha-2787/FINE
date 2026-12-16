@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
-import { api } from '../api/client'
+import { api, errorMessage } from '../api/client'
 import Character from '../components/Character'
 import { Button, ChipGroup } from '../components/ui'
 import { focusRing } from '../components/ui/focus'
@@ -32,6 +32,21 @@ const FACE_CAPTIONS = {
 }
 
 const REGRET = '#B8325A'
+
+// Receipt-draft highlights. The border uses the spec amber (#f5b94a); hint text uses a
+// darker amber because #f5b94a on white is only ~2:1, too faint to read.
+const AMBER_BORDER = '#f5b94a'
+const AMBER_BG = '#FFF8EA'
+const AMBER_TEXT = '#8A5A00'
+
+const DRAFT_HINTS = {
+  amount:    'No amount on the receipt. Add it here.',
+  category:  "Couldn't tell the category. Pick one.",
+  date_time: 'No date on the receipt. Set to now; change it if needed.',
+  mood:      "A receipt can't show how you felt. How were you feeling?",
+}
+
+const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined
 
 function toLocalInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0')
@@ -75,12 +90,32 @@ function FieldError({ id, children }) {
   return <p id={id} className="text-sm font-semibold mt-2" style={{ color: REGRET }}>{children}</p>
 }
 
-function Tile({ label, htmlFor, children, className = '' }) {
+function Hint({ id, children }) {
+  if (!children) return null
+  return <p id={id} className="text-xs font-semibold mt-2" style={{ color: AMBER_TEXT }}>{children}</p>
+}
+
+// `missing` (a hint string) turns on the amber "fill me in" treatment.
+function Tile({ label, htmlFor, children, missing, className = '' }) {
   return (
-    <div className={`relative bg-surface lg:bg-bg rounded-field px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${className}`}>
+    <div
+      className={`relative rounded-field px-4 py-3 border focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+        missing ? '' : 'bg-surface lg:bg-bg border-transparent'
+      } ${className}`}
+      style={missing ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+    >
       <label htmlFor={htmlFor} className="block text-xs text-muted">{label}</label>
       {children}
     </div>
+  )
+}
+
+function CameraIcon() {
+  return (
+    <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <path d="M4 8h3l2-3h6l2 3h3v11H4z" />
+      <circle cx="12" cy="13" r="3.5" />
+    </svg>
   )
 }
 
@@ -100,8 +135,13 @@ export default function LogScreen() {
   const [celebrating, setCelebrating] = useState(false)
   const [showNudge,  setShowNudge]  = useState(false)
   const [nudgeData,  setNudgeData]  = useState(null)
+  // Receipt draft: which fields the receipt couldn't fill, and whether it was a sample.
+  const [draft, setDraft] = useState(null) // { missing: Set<'amount'|'category'|'date_time'>, mocked }
+  const [parsing, setParsing] = useState(false)
+  const [receiptError, setReceiptError] = useState('')
 
   const amountRef = useRef(null)
+  const fileRef = useRef(null)
   const categoryRef = useRef(null)
   const moodRef = useRef(null)
 
@@ -117,6 +157,58 @@ export default function LogScreen() {
     setCelebrating(true)
     setTimeout(() => navigate('/dashboard'), reduceMotion ? 300 : 1000)
   }
+
+  const handleReceipt = async (file) => {
+    if (!file) return
+    setParsing(true)
+    setReceiptError('')
+    try {
+      const result = await api.parseReceipt(file)
+      if (!result) return // 401: already redirecting to login
+      const d = result.draft ?? {}
+      const missing = new Set()
+
+      if (d.amount != null && Number(d.amount) > 0) setAmount(cleanAmount(String(d.amount)))
+      else { setAmount(''); missing.add('amount') }
+
+      if (d.category && CATEGORIES.includes(d.category)) setCategory(d.category)
+      else { setCategory(''); missing.add('category') }
+
+      setNote(d.note ?? '')
+
+      const when = d.date_time ? new Date(d.date_time) : null
+      if (when && !Number.isNaN(when.getTime())) setDateTime(toLocalInputValue(when))
+      else { setDateTime(toLocalInputValue(new Date())); missing.add('date_time') }
+
+      setMood('') // a receipt never shows how you felt
+      setFieldError({ field: null, message: '' })
+      setError('')
+      setDraft({ missing, mocked: Boolean(result.mocked) })
+    } catch (err) {
+      setReceiptError(err.message)
+    } finally {
+      setParsing(false)
+      if (fileRef.current) fileRef.current.value = '' // allow picking the same file again
+    }
+  }
+
+  const clearDraft = () => {
+    setDraft(null)
+    setAmount('')
+    setCategory('')
+    setNote('')
+    setDateTime(toLocalInputValue(new Date()))
+    setReceiptError('')
+  }
+
+  // Hints show only while the field is still unfilled. Date counts as filled once edited.
+  const hint = {
+    amount:    draft?.missing.has('amount') && !amount ? DRAFT_HINTS.amount : '',
+    category:  draft?.missing.has('category') && !category ? DRAFT_HINTS.category : '',
+    date_time: draft?.missing.has('date_time') ? DRAFT_HINTS.date_time : '',
+    mood:      draft && !mood ? DRAFT_HINTS.mood : '',
+  }
+  const highlighted = Object.values(hint).filter(Boolean).length
 
   const flag = (field, message) => {
     setFieldError({ field, message })
@@ -167,7 +259,7 @@ export default function LogScreen() {
       if (res?.message === 'Transaction logged') {
         celebrateThenGoHome()
       } else {
-        setError(res?.detail || 'Could not log transaction.')
+        setError(errorMessage(res, 'Could not log transaction.'))
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -188,6 +280,8 @@ export default function LogScreen() {
       })
       if (result?.message === 'Transaction logged') {
         celebrateThenGoHome()
+      } else {
+        setError(errorMessage(result, 'Could not log transaction.'))
       }
     } catch {
       setError('Something went wrong.')
@@ -225,6 +319,32 @@ export default function LogScreen() {
           <h1 className="text-[18px] font-semibold text-ink">Log a spend</h1>
         </div>
 
+        {draft && (
+          <div
+            role="status"
+            className="rounded-field border px-4 py-3 mb-6 flex items-start gap-3"
+            style={{ borderColor: AMBER_BORDER, background: AMBER_BG }}
+          >
+            <div className="flex-1 min-w-0">
+              <p className="text-base font-semibold text-ink">
+                {highlighted > 0
+                  ? `Draft from your receipt. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
+                  : 'Draft from your receipt. Everything is filled in; check it, then log it.'}
+              </p>
+              {draft.mocked && (
+                <p className="text-sm text-muted mt-1">Sample draft: the receipt reader isn't connected yet.</p>
+              )}
+            </div>
+            <button
+              type="button"
+              onClick={clearDraft}
+              className={`shrink-0 text-sm font-semibold text-primary underline underline-offset-2 cursor-pointer rounded-field ${focusRing}`}
+            >
+              Clear draft
+            </button>
+          </div>
+        )}
+
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 lg:items-start">
           {/* Left column (desktop) */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
@@ -239,17 +359,24 @@ export default function LogScreen() {
             {/* Mood */}
             <fieldset className="order-3 border-0 p-0 m-0 min-w-0">
               <legend id="mood-label" className="text-base font-semibold text-ink mb-3">How were you feeling?</legend>
-              <div ref={moodRef}>
+              <div
+                ref={moodRef}
+                className={`rounded-field border p-2 -m-2 ${hint.mood ? '' : 'border-transparent'}`}
+                style={hint.mood ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+              >
                 <ChipGroup
                   label="How were you feeling?"
                   options={MOODS}
                   value={mood}
+                  aria-invalid={Boolean(hint.mood) || fieldError.field === 'mood' || undefined}
+                  aria-describedby={describedBy(hint.mood && 'mood-hint', fieldError.field === 'mood' && 'mood-error')}
                   onChange={m => {
                     setMood(m)
                     if (fieldError.field === 'mood') setFieldError({ field: null, message: '' })
                   }}
                 />
               </div>
+              <Hint id="mood-hint">{hint.mood}</Hint>
               <FieldError id="mood-error">{errorFor('mood')}</FieldError>
             </fieldset>
           </div>
@@ -259,7 +386,10 @@ export default function LogScreen() {
             {/* Amount */}
             <div className="order-2 flex flex-col items-center">
               <label htmlFor="amount" className="text-sm text-muted">Amount</label>
-              <div className="flex items-baseline justify-center mt-1 max-w-full">
+              <div
+                className={`flex items-baseline justify-center mt-1 max-w-full rounded-field border px-4 ${hint.amount ? '' : 'border-transparent'}`}
+                style={hint.amount ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+              >
                 <span className="text-xl font-bold text-muted mr-1" aria-hidden="true">₹</span>
                 <input
                   id="amount"
@@ -273,12 +403,13 @@ export default function LogScreen() {
                     setAmount(cleanAmount(e.target.value))
                     if (fieldError.field === 'amount') setFieldError({ field: null, message: '' })
                   }}
-                  aria-invalid={fieldError.field === 'amount'}
-                  aria-describedby={fieldError.field === 'amount' ? 'amount-error' : undefined}
+                  aria-invalid={fieldError.field === 'amount' || Boolean(hint.amount)}
+                  aria-describedby={describedBy(hint.amount && 'amount-hint', fieldError.field === 'amount' && 'amount-error')}
                   className="bg-transparent border-0 outline-none text-center text-2xl font-bold text-ink placeholder:text-subtle min-w-0 max-w-full rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   style={{ width: amountWidth }}
                 />
               </div>
+              <Hint id="amount-hint">{hint.amount}</Hint>
               <FieldError id="amount-error">{errorFor('amount')}</FieldError>
             </div>
 
@@ -286,7 +417,7 @@ export default function LogScreen() {
             <div className="order-4 flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Tile label="Category" htmlFor="category">
+                  <Tile label="Category" htmlFor="category" missing={hint.category}>
                     <select
                       id="category"
                       ref={categoryRef}
@@ -295,8 +426,8 @@ export default function LogScreen() {
                         setCategory(e.target.value)
                         if (fieldError.field === 'category') setFieldError({ field: null, message: '' })
                       }}
-                      aria-invalid={fieldError.field === 'category'}
-                      aria-describedby={fieldError.field === 'category' ? 'category-error' : undefined}
+                      aria-invalid={fieldError.field === 'category' || Boolean(hint.category)}
+                      aria-describedby={describedBy(hint.category && 'category-hint', fieldError.field === 'category' && 'category-error')}
                       className="w-full appearance-none bg-transparent border-0 outline-none p-0 pr-5 mt-1 text-md font-semibold text-ink truncate cursor-pointer"
                     >
                       <option value="" disabled>Choose</option>
@@ -304,21 +435,32 @@ export default function LogScreen() {
                     </select>
                     <svg className="absolute right-4 bottom-4 text-muted pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                   </Tile>
+                  <Hint id="category-hint">{hint.category}</Hint>
                   <FieldError id="category-error">{errorFor('category')}</FieldError>
                 </div>
 
-                <Tile label="When" htmlFor="when">
+                <div>
+                <Tile label="When" htmlFor="when" missing={hint.date_time}>
                   <p className="mt-1 text-md font-semibold text-ink truncate" aria-hidden="true">{friendlyWhen(dateTime)}</p>
                   {/* The native picker sits invisibly over the tile; the text above is what people read. */}
                   <input
                     id="when"
                     type="datetime-local"
                     value={dateTime}
-                    onChange={e => setDateTime(e.target.value)}
+                    onChange={e => {
+                      setDateTime(e.target.value)
+                      if (draft?.missing.has('date_time')) {
+                        setDraft(prev => ({ ...prev, missing: new Set([...prev.missing].filter(f => f !== 'date_time')) }))
+                      }
+                    }}
                     onClick={e => e.currentTarget.showPicker?.()}
+                    aria-invalid={Boolean(hint.date_time) || undefined}
+                    aria-describedby={hint.date_time ? 'when-hint' : undefined}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
                 </Tile>
+                <Hint id="when-hint">{hint.date_time}</Hint>
+                </div>
               </div>
 
               <Tile label="Note (optional)" htmlFor="note">
@@ -331,6 +473,30 @@ export default function LogScreen() {
                   className="w-full bg-transparent border-0 outline-none p-0 mt-1 text-base text-ink placeholder:text-subtle resize-none"
                 />
               </Tile>
+
+              {/* Receipt scan ("Say it" joins this row once voice logging, S1, exists) */}
+              <input
+                ref={fileRef}
+                type="file"
+                accept="image/*,application/pdf"
+                className="sr-only"
+                tabIndex={-1}
+                aria-hidden="true"
+                onChange={e => handleReceipt(e.target.files?.[0])}
+              />
+              <Button
+                variant="ghost-dashed"
+                className="w-full"
+                disabled={parsing}
+                aria-busy={parsing}
+                onClick={() => fileRef.current?.click()}
+              >
+                <CameraIcon />
+                {parsing ? 'Reading receipt…' : 'Scan receipt'}
+              </Button>
+              {receiptError && (
+                <p role="alert" className="text-sm font-semibold" style={{ color: REGRET }}>{receiptError}</p>
+              )}
             </div>
 
             {/* Save: pinned to the bottom on phones, in the flow on desktop */}

@@ -1,6 +1,7 @@
 // Base URL comes from VITE_API_URL at build time (set it for deploys); local dev falls back to the FastAPI default.
 const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
+import { mockParseDraft } from './mockParse'
 
 const getToken = () => localStorage.getItem('token')
 
@@ -91,6 +92,37 @@ export const api = {
         }
         return body
       }),
+
+  // Reads a receipt image into a draft transaction (fields may be null).
+  // Falls back to a sample draft when VITE_MOCK_PARSE=true or the endpoint
+  // isn't deployed yet (404/405). Resolves to undefined on 401 (redirecting).
+  parseReceipt: async (file) => {
+    if (import.meta.env.VITE_MOCK_PARSE === 'true') {
+      return { draft: await mockParseDraft(), mocked: true }
+    }
+    const form = new FormData()
+    form.append('file', file)
+    let response
+    try {
+      response = await fetch(`${API_URL}/transactions/parse`, {
+        method: 'POST',
+        headers: { 'Authorization': `Bearer ${getToken()}` }, // no Content-Type: the browser sets the multipart boundary
+        body: form,
+      })
+    } catch {
+      throw new Error(NETWORK_ERROR)
+    }
+    if (response.status === 404 || response.status === 405) {
+      return { draft: await mockParseDraft(), mocked: true }
+    }
+    const body = await handleResponse(response)
+    if (body === undefined) return undefined
+    if (!response.ok || body.error || body.detail) {
+      throw new Error(errorMessage(body, "Couldn't read that receipt."))
+    }
+    return { draft: body, mocked: false }
+  },
+
   logTransaction: (data) =>
     fetch(`${API_URL}/transactions`, {
       method: 'POST',
