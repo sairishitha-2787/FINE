@@ -24,7 +24,7 @@ export default function SignupScreen() {
         localStorage.setItem('user', JSON.stringify(loginRes.user))
         navigate('/onboarding')
       } else {
-        setError(res.detail || 'Could not create account.')
+        setError(res.detail || res.error || 'Could not create account.')
       }
     } catch {
       setError('Something went wrong. Please try again.')

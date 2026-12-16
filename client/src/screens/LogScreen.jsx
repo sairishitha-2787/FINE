@@ -75,15 +75,183 @@ function FieldError({ id, children }) {
   return <p id={id} className="text-sm font-semibold mt-2" style={{ color: REGRET }}>{children}</p>
 }
 
-function Tile({ label, htmlFor, children, className = '' }) {
+function Tile({ label, htmlFor, children, className = '', needed = false }) {
   return (
-    <div className={`relative bg-surface lg:bg-bg rounded-field px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${className}`}>
-      <label htmlFor={htmlFor} className="block text-xs text-muted">{label}</label>
+    <div className={`relative bg-surface lg:bg-bg rounded-field px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${needed ? 'ring-2 ring-primary' : ''} ${className}`}>
+      <div className="flex items-center justify-between gap-2">
+        <label htmlFor={htmlFor} className="block text-xs text-muted">{label}</label>
+        {needed && <span className="text-[10px] font-semibold uppercase tracking-wide text-primary">Fill this</span>}
+      </div>
       {children}
     </div>
   )
 }
 
+function SmartQuickFill({ onParsed }) {
+  const [mode, setMode] = useState('text')
+  const [quickText, setQuickText] = useState('')
+  const [listening, setListening] = useState(false)
+  const [parsing, setParsing] = useState(false)
+  const [parseError, setParseError] = useState('')
+  const [previewUrl, setPreviewUrl] = useState('')
+  const fileInputRef = useRef(null)
+
+  const runParse = async ({ text, image_base64 }, sourceLabel) => {
+    setParsing(true)
+    setParseError('')
+    try {
+      const res = await api.parseTransaction({
+        text,
+        image_base64,
+        client_datetime: new Date().toISOString(),
+      })
+      if (res?.detail) {
+        setParseError(res.detail)
+      } else if (res && typeof res === 'object') {
+        onParsed(res, sourceLabel)
+      } else {
+        setParseError('Could not parse input. Please fill the form manually.')
+      }
+    } catch {
+      setParseError('Failed to reach parser endpoint.')
+    }
+    setParsing(false)
+  }
+
+  const handleVoice = () => {
+    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
+    if (!SpeechRecognition) {
+      setParseError('Voice input requires Chrome or Edge speech recognition support.')
+      return
+    }
+    setParseError('')
+    const recognition = new SpeechRecognition()
+    recognition.lang = 'en-IN'
+    recognition.interimResults = false
+    recognition.maxAlternatives = 1
+
+    recognition.onstart = () => setListening(true)
+    recognition.onend = () => setListening(false)
+    recognition.onerror = (e) => {
+      setListening(false)
+      setParseError(`Voice error: ${e.error}`)
+    }
+    recognition.onresult = (e) => {
+      const transcript = e.results?.[0]?.[0]?.transcript || ''
+      setQuickText(transcript)
+      if (transcript.trim()) {
+        runParse({ text: transcript }, 'voice')
+      }
+    }
+    recognition.start()
+  }
+
+  const handleImageChange = (e) => {
+    const file = e.target.files?.[0]
+    if (!file) return
+    setParseError('')
+    const reader = new FileReader()
+    reader.onload = () => {
+      const dataUrl = reader.result
+      setPreviewUrl(dataUrl)
+      runParse({ image_base64: dataUrl }, 'receipt')
+    }
+    reader.readAsDataURL(file)
+  }
+
+  const tabClass = (active) =>
+    `flex-1 py-2 px-3 rounded-field text-xs font-semibold transition cursor-pointer ${
+      active
+        ? 'bg-primary text-white'
+        : 'bg-bg lg:bg-surface text-muted hover:text-ink'
+    }`
+
+  return (
+    <div className="bg-surface lg:bg-bg rounded-field p-4 flex flex-col gap-3">
+      <div className="flex items-center justify-between">
+        <span className="text-xs font-semibold uppercase tracking-wide text-primary">AI Quick Fill</span>
+        <span className="text-xs text-muted">Text, voice, or receipt</span>
+      </div>
+
+      <div className="flex gap-2">
+        <button type="button" onClick={() => setMode('text')} className={tabClass(mode === 'text')}>Text</button>
+        <button type="button" onClick={() => setMode('voice')} className={tabClass(mode === 'voice')}>Voice</button>
+        <button type="button" onClick={() => setMode('receipt')} className={tabClass(mode === 'receipt')}>Receipt / Img</button>
+      </div>
+
+      {mode === 'text' && (
+        <div className="flex gap-2">
+          <input
+            type="text"
+            value={quickText}
+            onChange={(e) => setQuickText(e.target.value)}
+            placeholder='e.g. "450 on Swiggy, stressed after work"'
+            className="flex-1 min-w-0 bg-bg lg:bg-surface rounded-field px-3 py-2 text-sm text-ink placeholder:text-subtle outline-none focus:ring-2 focus:ring-primary"
+          />
+          <button
+            type="button"
+            disabled={parsing || !quickText.trim()}
+            onClick={() => runParse({ text: quickText }, 'text')}
+            className="px-4 py-2 rounded-field bg-primary text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+          >
+            {parsing ? '...' : 'Parse'}
+          </button>
+        </div>
+      )}
+
+      {mode === 'voice' && (
+        <div className="flex flex-col gap-2">
+          <button
+            type="button"
+            disabled={parsing}
+            onClick={handleVoice}
+            className={`w-full py-2.5 px-3 rounded-field text-xs font-semibold cursor-pointer border transition ${
+              listening
+                ? 'border-primary bg-primary/10 text-primary'
+                : 'border-subtle/40 bg-bg lg:bg-surface text-ink'
+            }`}
+          >
+            {listening ? 'Listening... Speak now' : parsing ? 'Parsing...' : 'Tap & Speak Expense'}
+          </button>
+          {quickText && (
+            <p className="text-xs text-muted m-0">Heard: "{quickText}"</p>
+          )}
+        </div>
+      )}
+
+      {mode === 'receipt' && (
+        <div className="flex flex-col gap-2">
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleImageChange}
+            className="hidden"
+          />
+          <button
+            type="button"
+            disabled={parsing}
+            onClick={() => fileInputRef.current?.click()}
+            className="w-full py-2.5 px-3 rounded-field border border-dashed border-primary/60 bg-bg lg:bg-surface text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
+          >
+            {parsing ? 'Analyzing receipt...' : 'Upload Receipt or Screenshot'}
+          </button>
+          {previewUrl && (
+            <img
+              src={previewUrl}
+              alt="Receipt preview"
+              className="max-h-28 object-contain rounded-field border border-subtle/30"
+            />
+          )}
+        </div>
+      )}
+
+      {parseError && (
+        <p className="text-xs font-semibold m-0" style={{ color: REGRET }}>{parseError}</p>
+      )}
+    </div>
+  )
+}
 // ─── LogScreen ────────────────────────────────────────────────────────────────
 
 export default function LogScreen() {
@@ -94,6 +262,8 @@ export default function LogScreen() {
   const [mood,      setMood]      = useState('')
   const [note,      setNote]      = useState('')
   const [dateTime,  setDateTime]  = useState(() => toLocalInputValue(new Date()))
+  const [missingFields, setMissingFields] = useState([])
+  const [draftBanner,   setDraftBanner]   = useState('')
   const [loading,   setLoading]   = useState(false)
   const [error,     setError]     = useState('')
   const [fieldError, setFieldError] = useState({ field: null, message: '' })
@@ -136,6 +306,41 @@ export default function LogScreen() {
 
   const errorFor = field => (fieldError.field === field ? fieldError.message : '')
 
+  const clearMissing = (field) => {
+    setMissingFields(prev => prev.filter(f => f !== field))
+  }
+
+  const handleDraftParsed = (draft, source) => {
+    if (draft.amount !== null && draft.amount !== undefined) setAmount(String(draft.amount))
+    else setAmount('')
+
+    if (draft.category) setCategory(draft.category)
+    else setCategory('')
+
+    if (draft.mood) setMood(draft.mood)
+    else setMood('')
+
+    if (draft.note) setNote(draft.note)
+
+    if (draft.date_time) {
+      const parsedDate = new Date(draft.date_time)
+      if (!Number.isNaN(parsedDate.getTime())) {
+        setDateTime(toLocalInputValue(parsedDate))
+      }
+    }
+
+    const missing = Array.isArray(draft.missing_fields) ? draft.missing_fields : []
+    setMissingFields(missing)
+
+    if (source === 'receipt' && missing.includes('mood')) {
+      setDraftBanner('Receipt parsed! How were you feeling when you spent this?')
+    } else if (missing.length > 0) {
+      setDraftBanner(`Draft filled! Please complete the highlighted ${missing.join(', ')} field(s).`)
+    } else {
+      setDraftBanner('Draft filled! Review and hit Save spend.')
+    }
+  }
+
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (loading || celebrating) return
@@ -153,7 +358,10 @@ export default function LogScreen() {
 
       const user = JSON.parse(localStorage.getItem('user'))
       const nudgePref = user?.nudge_preference
-      if (nudgePref === 'Nudge me in the moment') {
+      const shouldCheckNudge = Array.isArray(nudgePref)
+        ? nudgePref.includes('Nudge me in the moment')
+        : String(nudgePref || '').includes('Nudge me in the moment')
+      if (shouldCheckNudge) {
         const nudgeResult = await api.checkNudge(mood, category)
         if (nudgeResult?.should_nudge) {
           setNudgeData(nudgeResult)
@@ -167,7 +375,7 @@ export default function LogScreen() {
       if (res?.message === 'Transaction logged') {
         celebrateThenGoHome()
       } else {
-        setError(res?.detail || 'Could not log transaction.')
+        setError(res?.detail || res?.error || 'Could not log transaction.')
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -188,6 +396,8 @@ export default function LogScreen() {
       })
       if (result?.message === 'Transaction logged') {
         celebrateThenGoHome()
+      } else {
+        setError(result?.detail || result?.error || 'Could not log transaction.')
       }
     } catch {
       setError('Something went wrong.')
@@ -237,8 +447,13 @@ export default function LogScreen() {
             </div>
 
             {/* Mood */}
-            <fieldset className="order-3 border-0 p-0 m-0 min-w-0">
-              <legend id="mood-label" className="text-base font-semibold text-ink mb-3">How were you feeling?</legend>
+            <fieldset className={`order-3 border-0 p-0 m-0 min-w-0 rounded-field ${missingFields.includes('mood') ? 'ring-2 ring-primary p-3' : ''}`}>
+              <div className="flex items-center justify-between gap-2 mb-3">
+                <legend id="mood-label" className="text-base font-semibold text-ink">How were you feeling?</legend>
+                {missingFields.includes('mood') && (
+                  <span className="text-[10px] font-semibold uppercase tracking-wide text-primary">Fill this</span>
+                )}
+              </div>
               <div ref={moodRef}>
                 <ChipGroup
                   label="How were you feeling?"
@@ -246,6 +461,7 @@ export default function LogScreen() {
                   value={mood}
                   onChange={m => {
                     setMood(m)
+                    clearMissing('mood')
                     if (fieldError.field === 'mood') setFieldError({ field: null, message: '' })
                   }}
                 />
@@ -256,9 +472,20 @@ export default function LogScreen() {
 
           {/* Right column (desktop) */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
+            <div className="order-2 flex flex-col gap-3">
+              <SmartQuickFill onParsed={handleDraftParsed} />
+              {draftBanner && (
+                <div className="rounded-field border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-medium text-ink">
+                  {draftBanner}
+                </div>
+              )}
+            </div>
+
             {/* Amount */}
-            <div className="order-2 flex flex-col items-center">
-              <label htmlFor="amount" className="text-sm text-muted">Amount</label>
+            <div className={`order-2 flex flex-col items-center rounded-field py-2 ${missingFields.includes('amount') ? 'ring-2 ring-primary' : ''}`}>
+              <label htmlFor="amount" className="text-sm text-muted">
+                Amount {missingFields.includes('amount') ? '(Fill this)' : ''}
+              </label>
               <div className="flex items-baseline justify-center mt-1 max-w-full">
                 <span className="text-xl font-bold text-muted mr-1" aria-hidden="true">₹</span>
                 <input
@@ -271,6 +498,7 @@ export default function LogScreen() {
                   value={amount}
                   onChange={e => {
                     setAmount(cleanAmount(e.target.value))
+                    clearMissing('amount')
                     if (fieldError.field === 'amount') setFieldError({ field: null, message: '' })
                   }}
                   aria-invalid={fieldError.field === 'amount'}
@@ -286,13 +514,14 @@ export default function LogScreen() {
             <div className="order-4 flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Tile label="Category" htmlFor="category">
+                  <Tile label="Category" htmlFor="category" needed={missingFields.includes('category')}>
                     <select
                       id="category"
                       ref={categoryRef}
                       value={category}
                       onChange={e => {
                         setCategory(e.target.value)
+                        clearMissing('category')
                         if (fieldError.field === 'category') setFieldError({ field: null, message: '' })
                       }}
                       aria-invalid={fieldError.field === 'category'}

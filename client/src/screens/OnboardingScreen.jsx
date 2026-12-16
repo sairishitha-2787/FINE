@@ -28,6 +28,7 @@ const STEPS = [
     key: 'nudge_preference',
     label: 'QUESTION 3 OF 3',
     question: 'When should FINE speak up?',
+    multi: true,
     options: [
       'Only when I ask',
       'Gentle weekly summaries',
@@ -157,17 +158,27 @@ export default function OnboardingScreen() {
   const [answers, setAnswers]         = useState({
     communication_style: null,
     financial_situation: null,
-    nudge_preference: null,
+    nudge_preference: [],
   })
   const [loading, setLoading] = useState(false)
   const [error, setError]     = useState('')
 
   const step       = STEPS[currentStep]
   const selected   = answers[step.key]
-  const canAdvance = selected !== null
+  const canAdvance = step.multi ? selected.length > 0 : selected !== null
 
   const selectOption = (option) => {
-    setAnswers(prev => ({ ...prev, [step.key]: option }))
+    if (step.multi) {
+      setAnswers(prev => {
+        const list = prev[step.key]
+        const next = list.includes(option)
+          ? list.filter(item => item !== option)
+          : [...list, option]
+        return { ...prev, [step.key]: next }
+      })
+    } else {
+      setAnswers(prev => ({ ...prev, [step.key]: option }))
+    }
   }
 
   const goNext = () => {
@@ -186,10 +197,14 @@ export default function OnboardingScreen() {
     setLoading(true)
     setError('')
     try {
+      const nudgePrefValue = Array.isArray(answers.nudge_preference)
+        ? answers.nudge_preference.join(', ')
+        : answers.nudge_preference
+
       const res = await api.completeOnboarding({
         communication_style: answers.communication_style,
         financial_situation: answers.financial_situation,
-        nudge_preference:    answers.nudge_preference,
+        nudge_preference:    nudgePrefValue,
       })
       if (res && !res.detail && !res.error) {
         const user = JSON.parse(localStorage.getItem('user') || '{}')
@@ -198,7 +213,7 @@ export default function OnboardingScreen() {
           onboarding_complete: true,
           communication_style: answers.communication_style,
           financial_situation: answers.financial_situation,
-          nudge_preference: answers.nudge_preference,
+          nudge_preference: nudgePrefValue,
         }))
         navigate('/dashboard')
       } else {
@@ -299,8 +314,18 @@ export default function OnboardingScreen() {
               fontSize: '18px',
               fontWeight: 500,
               color: 'var(--color-ink)',
-              marginBottom: '24px',
+              marginBottom: step.multi ? '6px' : '24px',
             }}>{step.question}</p>
+
+            {step.multi && (
+              <p style={{
+                fontFamily: 'var(--font-sans)',
+                fontSize: '12px',
+                color: 'var(--color-ink-muted)',
+                marginTop: 0,
+                marginBottom: '20px',
+              }}>Select one or more</p>
+            )}
 
             {/* Options */}
             <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '32px' }}>
@@ -308,7 +333,7 @@ export default function OnboardingScreen() {
                 <OptionRow
                   key={opt}
                   label={opt}
-                  selected={selected === opt}
+                  selected={step.multi ? selected.includes(opt) : selected === opt}
                   onSelect={() => selectOption(opt)}
                 />
               ))}
