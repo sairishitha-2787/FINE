@@ -301,16 +301,17 @@ export default function DashboardScreen() {
         {status === 'error' && <LoadError message={loadError} onRetry={retry} />}
 
         {status === 'ready' && data.transactions.length === 0 && (
-          <NoTransactions onLog={() => navigate('/log')} />
+          <>
+            <NoTransactions onLog={() => navigate('/log')} />
+            <DemoDataCard onLoaded={retry} />
+          </>
         )}
 
         {status === 'ready' && data.transactions.length > 0 && (
           <div className={GRID}>
             <div className={LEFT}>
               <WeeklyTotal firstName={firstName} summary={summary} />
-              {data.transactions.length === 0
-                ? <DemoDataCard onLoaded={retry} />
-                : <CheckInCard transactions={data.transactions} now={data.now} />}
+              <CheckInCard transactions={data.transactions} now={data.now} />
             </div>
             <div className={right(Boolean(insight))}>
               {insight && <PatternInsightCard sentence={insight} />}
