@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../api/client'
 import Character from '../components/Character'
 import CheckInCard from '../components/CheckInCard'
+import DemoDataCard from '../components/DemoDataCard'
 import { withReflections } from '../lib/reflections'
 import { regretStats, insightSentence } from '../lib/regret'
 import { Card, Button, Wordmark } from '../components/ui'
@@ -298,7 +299,9 @@ export default function DashboardScreen() {
           <div className={GRID}>
             <div className={LEFT}>
               <WeeklyTotal firstName={firstName} summary={summary} />
-              <CheckInCard transactions={data.transactions} now={data.now} />
+              {data.transactions.length === 0
+                ? <DemoDataCard onLoaded={retry} />
+                : <CheckInCard transactions={data.transactions} now={data.now} />}
             </div>
             <div className={right(Boolean(insight))}>
               {insight && <PatternInsightCard sentence={insight} />}

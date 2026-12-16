@@ -83,6 +83,21 @@ export const api = {
     return res.json()
   },
 
+  // Weekly coach note (Dashwanth's B6). Rejects with `status` on failure so the
+  // coach card can show a friendly retry when the endpoint isn't deployed.
+  getCoachNote: async () => {
+    const res = await fetch(`${API_URL}/coach/weekly`, {
+      headers: { 'Authorization': `Bearer ${getToken()}` }
+    })
+    if (res.status === 401) return handleResponse(res)
+    if (!res.ok) {
+      const err = new Error(`Coach note failed (${res.status})`)
+      err.status = res.status
+      throw err
+    }
+    return res.json()
+  },
+
   checkNudge: (mood, category) =>
     fetch(`${API_URL}/nudge/check`, {
       method: 'POST',

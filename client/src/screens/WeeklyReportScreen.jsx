@@ -164,6 +164,70 @@ function HeroCard({ thisWeekTotal, lastWeekTotal, weekChange, isImprovement, top
   )
 }
 
+// ─── Coach card (F7) ──────────────────────────────────────────────────────────
+
+const coachCacheKey = monday => {
+  const d = new Date(monday)
+  const pad = n => String(n).padStart(2, '0')
+  return `fine_coach_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function readCachedNote(key) {
+  try { return JSON.parse(sessionStorage.getItem(key) || 'null')?.note ?? null } catch { return null }
+}
+
+function CoachCard() {
+  // Cached per week in sessionStorage, so switching tabs doesn't fetch again.
+  const cacheKey = coachCacheKey(getWeekRange().monday)
+  const [note, setNote]     = useState(() => readCachedNote(cacheKey))
+  const [status, setStatus] = useState(() => (note ? 'ready' : 'loading'))
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (status !== 'loading') return
+    let cancelled = false
+    api.getCoachNote()
+      .then(res => {
+        if (cancelled || res === undefined) return
+        if (typeof res?.note !== 'string' || !res.note.trim()) throw new Error('empty note')
+        sessionStorage.setItem(cacheKey, JSON.stringify(res))
+        setNote(res.note)
+        setStatus('ready')
+      })
+      .catch(() => { if (!cancelled) setStatus('error') })
+    return () => { cancelled = true }
+  }, [status, attempt, cacheKey])
+
+  const retry = () => { setStatus('loading'); setAttempt(a => a + 1) }
+  const text = { fontFamily: 'var(--font-sans)', fontSize: '15px', lineHeight: 1.6, color: 'var(--color-ink)', margin: '0 0 10px' }
+
+  return (
+    <Card colSpan={2} accentColor="var(--color-worth)" delay={0}>
+      <CardLabel text="Your FINE coach" />
+      {status === 'loading' && (
+        <div aria-busy="true" aria-label="Loading your coach note">
+          {['100%', '92%', '64%'].map(w => (
+            <div key={w} className="motion-safe:animate-pulse" style={{ height: '12px', width: w, borderRadius: '6px', backgroundColor: 'var(--color-line)', marginBottom: '10px' }} />
+          ))}
+        </div>
+      )}
+      {status === 'ready' && note.split(/\n\s*\n/).map((para, i) => <p key={i} style={text}>{para.trim()}</p>)}
+      {status === 'error' && (
+        <p style={{ ...text, color: 'var(--color-muted)', margin: 0 }} role="status">
+          Your coach note isn&apos;t ready.{' '}
+          <button
+            type="button"
+            onClick={retry}
+            style={{ background: 'none', border: 'none', padding: 0, font: 'inherit', fontWeight: 600, color: 'var(--color-primary)', cursor: 'pointer', textDecoration: 'underline' }}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+    </Card>
+  )
+}
+
 // ─── Tab: Overview ────────────────────────────────────────────────────────────
 
 function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
@@ -183,6 +247,7 @@ function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <CoachCard />
       <Card accentColor="var(--color-primary)" delay={0.05}>
         <CardLabel text="Top Emotion" />
         {topEmotion ? (
