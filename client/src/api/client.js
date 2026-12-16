@@ -62,6 +62,27 @@ export const api = {
       body: JSON.stringify({ reflection })
     }).then(handleResponse),
 
+  // Like updateReflection, but rejects with an Error carrying `status` when the
+  // request fails, so callers can fall back when the endpoint isn't deployed.
+  setReflection: async (transactionId, reflection) => {
+    const res = await fetch(`${API_URL}/transactions/${transactionId}/reflection`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({ reflection })
+    })
+    if (res.status === 401) return handleResponse(res)
+    if (!res.ok) {
+      const body = await res.json().catch(() => ({}))
+      const err = new Error(typeof body?.detail === 'string' ? body.detail : `Request failed (${res.status})`)
+      err.status = res.status
+      throw err
+    }
+    return res.json()
+  },
+
   checkNudge: (mood, category) =>
     fetch(`${API_URL}/nudge/check`, {
       method: 'POST',
