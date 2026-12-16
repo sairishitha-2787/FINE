@@ -47,14 +47,14 @@ function CheckInItem({ tx, state, onAnswer, reduceMotion }) {
           <p className="text-md font-semibold text-ink shrink-0">₹{formatAmount(Number(tx.amount) || 0)}</p>
         </div>
         <p className="text-sm text-muted mt-1">
-          {tx.category} · {tx.mood} · {dayTime.format(new Date(tx.date_time))}
+          {[tx.note?.trim() && tx.category, tx.mood, dayTime.format(new Date(tx.date_time))].filter(Boolean).join(' · ')}
         </p>
         <div className="flex gap-2 mt-3" role="group" aria-label={`Was ${title} worth it?`}>
           {ANSWERS.map(a => (
             <Button
               key={a.label}
               variant="outline"
-              className="flex-1 px-2"
+              className="flex-1 px-1.5 whitespace-nowrap"
               style={{ color: a.color }}
               disabled={saving}
               aria-pressed={state?.label === a.label}

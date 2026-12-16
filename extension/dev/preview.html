@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<!--
+  DEV ONLY. A fake checkout page for trying the overlay without installing the
+  extension. Its CSS is deliberately hostile, to prove nothing leaks into the
+  overlay and the overlay changes nothing on the page.
+
+  Serve the extension folder and open, for example:
+    cd extension && python -m http.server 5180
+    http://localhost:5180/dev/preview.html?fine_night=1&fine_regret=3/4
+    http://localhost:5180/dev/preview.html?fine_night=0
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Checkout (FINE overlay preview)</title>
+  <style>
+    /* A shop that styles everything, loudly. */
+    * { font-family: "Comic Sans MS", cursive !important; color: #c00 !important; box-sizing: content-box !important; }
+    html { font-size: 22px; }
+    body { margin: 0; padding: 32px; background: #fffbe6; line-height: 3; letter-spacing: 3px; text-transform: uppercase; text-align: right; }
+    div, p { border: 2px dashed orange !important; margin: 6px !important; }
+    button { background: lime !important; border-radius: 0 !important; padding: 20px !important; height: auto !important; width: auto !important; }
+    svg { display: none !important; }
+    [role="dialog"] { display: none !important; }
+    .card, .title, .line, .primary, .outline, .moon { background: black !important; font-size: 40px !important; }
+    :focus { outline: 6px solid blue !important; }
+    @media (prefers-reduced-motion: no-preference) { * { transition: all 2s !important; } }
+  </style>
+</head>
+<body>
+  <h1>Checkout</h1>
+  <div id="summary">
+    <p>Items: 2</p>
+    <div class="grand-total-price">₹2,399.00</div>
+  </div>
+  <button id="place-order" type="button">Place your order</button>
+
+  <script>
+    // Stand-in for the extension runtime, so the overlay can talk to "the
+    // background". Records every message for inspection.
+    window.__fineMessages = []
+    window.chrome = window.chrome || {}
+    window.chrome.runtime = {
+      lastError: undefined,
+      sendMessage: function (message, callback) {
+        window.__fineMessages.push(message)
+        setTimeout(function () { callback(message.type === 'fine:late-night-stats' ? null : true) }, 50)
+      },
+    }
+
+    // Snapshot of the page's own computed styles, taken before the overlay
+    // loads; compare with window.__fineSnapshot() afterwards.
+    window.__fineSnapshot = function () {
+      var out = {}
+      ;['body', 'h1', '#summary', '.grand-total-price', '#place-order'].forEach(function (sel) {
+        var cs = getComputedStyle(document.querySelector(sel))
+        out[sel] = [cs.fontFamily, cs.fontSize, cs.color, cs.backgroundColor, cs.lineHeight,
+          cs.letterSpacing, cs.textTransform, cs.borderTopStyle, cs.margin, cs.padding, cs.display].join('|')
+      })
+      out.fonts = document.fonts.size
+      out.stylesheets = document.styleSheets.length
+      out.links = document.querySelectorAll('link').length
+      return out
+    }
+    window.__fineBefore = window.__fineSnapshot()
+  </script>
+  <script src="../moonSvg.js"></script>
+  <script src="../overlay.js"></script>
+</body>
+</html>

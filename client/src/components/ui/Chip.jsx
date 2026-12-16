@@ -18,7 +18,7 @@ export function Chip({ selected = false, className = '', children, ...rest }) {
 }
 
 // Single-select chip group (e.g. mood picker). Arrow keys move and select, as a radiogroup should.
-export default function ChipGroup({ label, options, value, onChange, renderOption, className = '' }) {
+export default function ChipGroup({ label, options, value, onChange, renderOption, className = '', ...rest }) {
   const refs = useRef([])
   const current = options.indexOf(value)
 
@@ -32,7 +32,7 @@ export default function ChipGroup({ label, options, value, onChange, renderOptio
   }
 
   return (
-    <div role="radiogroup" aria-label={label} className={`flex flex-wrap gap-2 ${className}`}>
+    <div role="radiogroup" aria-label={label} className={`flex flex-wrap gap-2 ${className}`} {...rest}>
       {options.map((opt, i) => (
         <Chip
           key={opt}

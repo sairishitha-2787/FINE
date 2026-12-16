@@ -1,10 +1,16 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
 import Character from '../components/Character'
+import LoadError from '../components/LoadError'
+import { NoTransactions } from '../components/EmptyState'
 import CheckInCard from '../components/CheckInCard'
+import DemoDataCard from '../components/DemoDataCard'
+import { withReflections } from '../lib/reflections'
+import { regretStats, insightSentence } from '../lib/regret'
 import { Card, Button, Wordmark } from '../components/ui'
 import useMediaQuery from '../hooks/useMediaQuery'
+import { logOut } from '../lib/auth'
 
 // ─── Formatting ───────────────────────────────────────────────────────────────
 
@@ -77,13 +83,22 @@ function summarise(transactions, now) {
 // ─── Header ───────────────────────────────────────────────────────────────────
 
 function Header({ user }) {
+  const navigate = useNavigate()
   return (
-    <header className="flex items-center justify-between h-10">
+    <header className="flex items-center justify-between gap-3 h-10">
       <Wordmark className="md:hidden" />
+      {/* Phones have no sidebar, so Log out sits here; from 768px it's in the sidebar. */}
+      <button
+        type="button"
+        onClick={() => logOut(navigate)}
+        className="md:hidden ml-auto h-10 px-4 rounded-pill border border-border bg-surface text-sm font-semibold text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        Log out
+      </button>
       <Link
         to="/settings"
         aria-label="Settings"
-        className="ml-auto size-10 rounded-pill bg-primary text-white flex items-center justify-center text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="md:ml-auto size-10 shrink-0 rounded-pill bg-primary text-white flex items-center justify-center text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {getInitials(user?.name) || '·'}
       </Link>
@@ -190,7 +205,7 @@ function RecentSpends({ transactions, className = '' }) {
               <div className="min-w-0">
                 <p className="text-base font-semibold text-ink truncate">{tx.note?.trim() || tx.category}</p>
                 <p className="text-sm text-muted truncate">
-                  {tx.category} · {tx.mood} · {dayTime.format(new Date(tx.date_time))}
+                  {[tx.note?.trim() && tx.category, tx.mood, dayTime.format(new Date(tx.date_time))].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <p className="text-base font-semibold text-ink shrink-0">₹{formatAmount(Number(tx.amount) || 0)}</p>
@@ -236,23 +251,13 @@ function HomeSkeleton({ withInsight }) {
   )
 }
 
-// Stand-in until the shared LoadError component (F3 / U5) exists.
-function LoadError({ onRetry }) {
-  return (
-    <Card className="flex flex-col items-center text-center gap-3" role="alert">
-      <Character kind="cat" mood="Sad" size={72} />
-      <p className="text-md font-semibold text-ink">Couldn't load your week</p>
-      <p className="text-sm text-muted">Check your connection and try again.</p>
-      <Button variant="outline" onClick={onRetry}>Try again</Button>
-    </Card>
-  )
-}
-
 // ─── DashboardScreen ──────────────────────────────────────────────────────────
 
 export default function DashboardScreen() {
+  const navigate = useNavigate()
   const [user] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [status, setStatus] = useState('loading') // loading | ready | error
+  const [loadError, setLoadError] = useState('')
   const [data, setData] = useState({ transactions: [], now: 0 })
   const [attempt, setAttempt] = useState(0)
 
@@ -261,11 +266,14 @@ export default function DashboardScreen() {
     api.getTransactions()
       .then(res => {
         if (cancelled || res === undefined) return // undefined: 401, already redirecting
-        if (!Array.isArray(res?.transactions)) { setStatus('error'); return }
         setData({ transactions: res.transactions, now: Date.now() })
         setStatus('ready')
       })
-      .catch(() => { if (!cancelled) setStatus('error') })
+      .catch(err => {
+        if (cancelled) return
+        setLoadError(err.message)
+        setStatus('error')
+      })
     return () => { cancelled = true }
   }, [attempt])
 
@@ -276,8 +284,9 @@ export default function DashboardScreen() {
 
   const summary = useMemo(() => summarise(data.transactions, data.now), [data])
 
-  // F11 (regret rate) isn't built yet, so the pattern card stays hidden.
-  const insightSentence = null
+  // Top regret trigger from answered check-ins (F11); the card stays hidden until
+  // some mood and category has at least 2 answers.
+  const insight = useMemo(() => insightSentence(regretStats(withReflections(data.transactions))), [data])
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'there'
 
@@ -287,18 +296,25 @@ export default function DashboardScreen() {
       <main className="app-column pt-5 flex flex-col gap-6 md:max-w-[720px] md:px-0 md:pt-0 lg:max-w-none">
         <Header user={user} />
 
-        {status === 'loading' && <HomeSkeleton withInsight={Boolean(insightSentence)} />}
+        {status === 'loading' && <HomeSkeleton withInsight={Boolean(insight)} />}
 
-        {status === 'error' && <LoadError onRetry={retry} />}
+        {status === 'error' && <LoadError message={loadError} onRetry={retry} />}
 
-        {status === 'ready' && (
+        {status === 'ready' && data.transactions.length === 0 && (
+          <>
+            <NoTransactions onLog={() => navigate('/log')} />
+            <DemoDataCard onLoaded={retry} />
+          </>
+        )}
+
+        {status === 'ready' && data.transactions.length > 0 && (
           <div className={GRID}>
             <div className={LEFT}>
               <WeeklyTotal firstName={firstName} summary={summary} />
               <CheckInCard transactions={data.transactions} now={data.now} />
             </div>
-            <div className={right(Boolean(insightSentence))}>
-              {insightSentence && <PatternInsightCard sentence={insightSentence} />}
+            <div className={right(Boolean(insight))}>
+              {insight && <PatternInsightCard sentence={insight} />}
               <RecentSpends transactions={data.transactions} className="hidden lg:block" />
             </div>
           </div>

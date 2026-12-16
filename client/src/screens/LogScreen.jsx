@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
-import { api } from '../api/client'
+import { api, errorMessage } from '../api/client'
 import Character from '../components/Character'
 import { Button, ChipGroup } from '../components/ui'
 import { focusRing } from '../components/ui/focus'
@@ -32,6 +32,29 @@ const FACE_CAPTIONS = {
 }
 
 const REGRET = '#B8325A'
+
+// Receipt-draft highlights. The border uses the spec amber (#f5b94a); hint text uses a
+// darker amber because #f5b94a on white is only ~2:1, too faint to read.
+const AMBER_BORDER = '#f5b94a'
+const AMBER_BG = '#FFF8EA'
+const AMBER_TEXT = '#8A5A00'
+
+const DRAFT_HINTS = {
+  receipt: {
+    amount:    'No amount on the receipt. Add it here.',
+    category:  "Couldn't tell the category. Pick one.",
+    date_time: 'No date on the receipt. Set to now; change it if needed.',
+    mood:      "A receipt can't show how you felt. How were you feeling?",
+  },
+  text: {
+    amount:    "Couldn't find an amount. Add it here.",
+    category:  "Couldn't tell the category. Pick one.",
+    date_time: 'No time mentioned. Set to now; change it if needed.',
+    mood:      'How were you feeling?',
+  },
+}
+
+const describedBy = (...ids) => ids.filter(Boolean).join(' ') || undefined
 
 function toLocalInputValue(date) {
   const pad = (n) => String(n).padStart(2, '0')
@@ -75,203 +98,216 @@ function FieldError({ id, children }) {
   return <p id={id} className="text-sm font-semibold mt-2" style={{ color: REGRET }}>{children}</p>
 }
 
-function Tile({ label, htmlFor, children, className = '', needed = false }) {
+function Hint({ id, children }) {
+  if (!children) return null
+  return <p id={id} className="text-xs font-semibold mt-2" style={{ color: AMBER_TEXT }}>{children}</p>
+}
+
+// `missing` (a hint string) turns on the amber "fill me in" treatment.
+function Tile({ label, htmlFor, children, missing, className = '' }) {
   return (
-    <div className={`relative bg-surface lg:bg-bg rounded-field px-4 py-3 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${needed ? 'ring-2 ring-primary' : ''} ${className}`}>
-      <div className="flex items-center justify-between gap-2">
-        <label htmlFor={htmlFor} className="block text-xs text-muted">{label}</label>
-        {needed && <span className="text-[10px] font-semibold uppercase tracking-wide text-primary">Fill this</span>}
-      </div>
+    <div
+      className={`relative rounded-field px-4 py-3 border focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary ${
+        missing ? '' : 'bg-surface lg:bg-bg border-transparent'
+      } ${className}`}
+      style={missing ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+    >
+      <label htmlFor={htmlFor} className="block text-xs text-muted">{label}</label>
       {children}
     </div>
   )
 }
 
-function SmartQuickFill({ onParsed }) {
-  const [mode, setMode] = useState('text')
-  const [quickText, setQuickText] = useState('')
-  const [listening, setListening] = useState(false)
-  const [parsing, setParsing] = useState(false)
-  const [parseError, setParseError] = useState('')
-  const [previewUrl, setPreviewUrl] = useState('')
-  const fileInputRef = useRef(null)
+function MicIcon() {
+  return (
+    <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+      <rect x="9" y="3" width="6" height="11" rx="3" />
+      <path d="M5 11a7 7 0 0 0 14 0M12 18v3" />
+    </svg>
+  )
+}
 
-  const runParse = async ({ text, image_base64 }, sourceLabel) => {
-    setParsing(true)
-    setParseError('')
-    try {
-      const res = await api.parseTransaction({
-        text,
-        image_base64,
-        client_datetime: new Date().toISOString(),
-      })
-      if (res?.detail) {
-        setParseError(res.detail)
-      } else if (res && typeof res === 'object') {
-        onParsed(res, sourceLabel)
-      } else {
-        setParseError('Could not parse input. Please fill the form manually.')
-      }
-    } catch {
-      setParseError('Failed to reach parser endpoint.')
-    }
-    setParsing(false)
+const SpeechRecognition = typeof window !== 'undefined'
+  ? window.SpeechRecognition || window.webkitSpeechRecognition
+  : undefined
+
+// "Describe it": type (or say, where the browser supports speech) the spend in
+// plain words and the AI parser fills the form. Dashwanth's quick fill, restyled.
+function DescribeField({ parsing, onSubmit, onError }) {
+  const [text, setText] = useState('')
+  const [listening, setListening] = useState(false)
+  const busy = parsing === 'text'
+
+  const submit = (value = text) => {
+    if (!value.trim() || parsing) return
+    onSubmit(value.trim())
   }
 
-  const handleVoice = () => {
-    const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition
-    if (!SpeechRecognition) {
-      setParseError('Voice input requires Chrome or Edge speech recognition support.')
-      return
-    }
-    setParseError('')
+  const listen = () => {
     const recognition = new SpeechRecognition()
     recognition.lang = 'en-IN'
     recognition.interimResults = false
     recognition.maxAlternatives = 1
-
     recognition.onstart = () => setListening(true)
     recognition.onend = () => setListening(false)
-    recognition.onerror = (e) => {
+    recognition.onerror = e => {
       setListening(false)
-      setParseError(`Voice error: ${e.error}`)
+      if (e.error !== 'aborted' && e.error !== 'no-speech') onError("Couldn't hear that. Try typing it instead.")
     }
-    recognition.onresult = (e) => {
-      const transcript = e.results?.[0]?.[0]?.transcript || ''
-      setQuickText(transcript)
-      if (transcript.trim()) {
-        runParse({ text: transcript }, 'voice')
-      }
+    recognition.onresult = e => {
+      const said = e.results?.[0]?.[0]?.transcript ?? ''
+      setText(said)
+      submit(said)
     }
     recognition.start()
   }
 
-  const handleImageChange = (e) => {
-    const file = e.target.files?.[0]
-    if (!file) return
-    setParseError('')
-    const reader = new FileReader()
-    reader.onload = () => {
-      const dataUrl = reader.result
-      setPreviewUrl(dataUrl)
-      runParse({ image_base64: dataUrl }, 'receipt')
-    }
-    reader.readAsDataURL(file)
-  }
-
-  const tabClass = (active) =>
-    `flex-1 py-2 px-3 rounded-field text-xs font-semibold transition cursor-pointer ${
-      active
-        ? 'bg-primary text-white'
-        : 'bg-bg lg:bg-surface text-muted hover:text-ink'
-    }`
-
   return (
-    <div className="bg-surface lg:bg-bg rounded-field p-4 flex flex-col gap-3">
-      <div className="flex items-center justify-between">
-        <span className="text-xs font-semibold uppercase tracking-wide text-primary">AI Quick Fill</span>
-        <span className="text-xs text-muted">Text, voice, or receipt</span>
-      </div>
+    <div className="flex-1 min-w-0 h-12 rounded-field border border-dashed border-border-dashed flex items-center gap-1 pl-3 pr-1 focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-primary">
+      <label htmlFor="describe" className="sr-only">Describe it</label>
+      <input
+        id="describe"
+        type="text"
+        value={text}
+        onChange={e => setText(e.target.value)}
+        onKeyDown={e => {
+          if (e.key === 'Enter') { e.preventDefault(); submit() }
+        }}
+        disabled={Boolean(parsing)}
+        placeholder={listening ? 'Listening…' : 'Describe it: “450 on Swiggy, stressed”'}
+        autoComplete="off"
+        className="flex-1 min-w-0 bg-transparent border-0 outline-none text-base text-ink placeholder:text-subtle disabled:opacity-70"
+      />
+      {SpeechRecognition && (
+        <button
+          type="button"
+          onClick={listen}
+          disabled={Boolean(parsing) || listening}
+          aria-label="Say it instead"
+          aria-pressed={listening}
+          className={`shrink-0 size-10 rounded-pill flex items-center justify-center cursor-pointer disabled:cursor-default ${listening ? 'text-primary bg-[#F1ECF8]' : 'text-muted'} ${focusRing}`}
+        >
+          <MicIcon />
+        </button>
+      )}
+      <button
+        type="button"
+        onClick={() => submit()}
+        disabled={Boolean(parsing) || !text.trim()}
+        aria-busy={busy}
+        className={`shrink-0 h-10 px-4 rounded-field bg-primary text-white text-sm font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-default ui-btn ${focusRing}`}
+      >
+        {busy ? 'Reading…' : 'Fill'}
+      </button>
+    </div>
+  )
+}
 
-      <div className="flex gap-2">
-        <button type="button" onClick={() => setMode('text')} className={tabClass(mode === 'text')}>Text</button>
-        <button type="button" onClick={() => setMode('voice')} className={tabClass(mode === 'voice')}>Voice</button>
-        <button type="button" onClick={() => setMode('receipt')} className={tabClass(mode === 'receipt')}>Receipt / Img</button>
-      </div>
+// Scan a receipt or describe the spend; once either has filled the form, the
+// draft banner takes their place. capture="environment" opens the rear camera on
+// phones; desktops get a file picker.
+function ReceiptPanel({ fileRef, parsing, draft, highlighted, onPick, onDescribe, onError, onClear }) {
+  const from = draft?.source === 'text' ? 'your description' : 'your receipt'
+  return (
+    <div className="mb-6">
+      <input
+        ref={fileRef}
+        type="file"
+        accept="image/*"
+        capture="environment"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={e => {
+          const file = e.target.files?.[0]
+          e.target.value = '' // so the same file can be picked again
+          onPick(file)
+        }}
+      />
 
-      {mode === 'text' && (
-        <div className="flex gap-2">
-          <input
-            type="text"
-            value={quickText}
-            onChange={(e) => setQuickText(e.target.value)}
-            placeholder='e.g. "450 on Swiggy, stressed after work"'
-            className="flex-1 min-w-0 bg-bg lg:bg-surface rounded-field px-3 py-2 text-sm text-ink placeholder:text-subtle outline-none focus:ring-2 focus:ring-primary"
-          />
+      {draft ? (
+        <div
+          role="status"
+          className="rounded-field border px-4 py-3 flex items-start gap-3"
+          style={{ borderColor: AMBER_BORDER, background: AMBER_BG }}
+        >
+          <div className="flex-1 min-w-0">
+            <p className="text-base font-semibold text-ink">
+              {highlighted > 0
+                ? `Draft from ${from}. Fill the ${highlighted} highlighted field${highlighted === 1 ? '' : 's'}, then log it.`
+                : `Draft from ${from}. Everything is filled in; check it, then log it.`}
+            </p>
+            {draft.mocked && (
+              <p className="text-sm text-muted mt-1">Sample draft: the receipt reader isn't connected yet.</p>
+            )}
+          </div>
           <button
             type="button"
-            disabled={parsing || !quickText.trim()}
-            onClick={() => runParse({ text: quickText }, 'text')}
-            className="px-4 py-2 rounded-field bg-primary text-white text-xs font-semibold cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed whitespace-nowrap"
+            onClick={onClear}
+            className={`shrink-0 text-sm font-semibold text-primary underline underline-offset-2 cursor-pointer rounded-field ${focusRing}`}
           >
-            {parsing ? '...' : 'Parse'}
+            Clear draft
           </button>
         </div>
-      )}
-
-      {mode === 'voice' && (
-        <div className="flex flex-col gap-2">
+      ) : (
+        <div className="flex flex-col sm:flex-row gap-2">
           <button
             type="button"
-            disabled={parsing}
-            onClick={handleVoice}
-            className={`w-full py-2.5 px-3 rounded-field text-xs font-semibold cursor-pointer border transition ${
-              listening
-                ? 'border-primary bg-primary/10 text-primary'
-                : 'border-subtle/40 bg-bg lg:bg-surface text-ink'
-            }`}
+            disabled={Boolean(parsing)}
+            aria-busy={parsing === 'receipt'}
+            onClick={() => fileRef.current?.click()}
+            className={`sm:w-[220px] shrink-0 h-12 rounded-field border border-dashed border-border-dashed bg-transparent text-muted font-pixel text-[9px] leading-none flex items-center justify-center gap-2 cursor-pointer disabled:cursor-wait disabled:opacity-70 ui-btn ${focusRing}`}
           >
-            {listening ? 'Listening... Speak now' : parsing ? 'Parsing...' : 'Tap & Speak Expense'}
+            {parsing === 'receipt' ? 'READING RECEIPT...' : <><span aria-hidden="true" className="text-[14px]">📷</span> SCAN A RECEIPT</>}
           </button>
-          {quickText && (
-            <p className="text-xs text-muted m-0">Heard: "{quickText}"</p>
-          )}
+          <DescribeField parsing={parsing} onSubmit={onDescribe} onError={onError} />
         </div>
-      )}
-
-      {mode === 'receipt' && (
-        <div className="flex flex-col gap-2">
-          <input
-            ref={fileInputRef}
-            type="file"
-            accept="image/*"
-            onChange={handleImageChange}
-            className="hidden"
-          />
-          <button
-            type="button"
-            disabled={parsing}
-            onClick={() => fileInputRef.current?.click()}
-            className="w-full py-2.5 px-3 rounded-field border border-dashed border-primary/60 bg-bg lg:bg-surface text-xs font-semibold text-ink cursor-pointer disabled:opacity-50"
-          >
-            {parsing ? 'Analyzing receipt...' : 'Upload Receipt or Screenshot'}
-          </button>
-          {previewUrl && (
-            <img
-              src={previewUrl}
-              alt="Receipt preview"
-              className="max-h-28 object-contain rounded-field border border-subtle/30"
-            />
-          )}
-        </div>
-      )}
-
-      {parseError && (
-        <p className="text-xs font-semibold m-0" style={{ color: REGRET }}>{parseError}</p>
       )}
     </div>
   )
 }
+
+// Initial values from /log?amount=&category=&mood=&note= (the Chrome extension links here).
+// Anything that isn't a known category / mood or a positive amount is ignored.
+function prefillFrom(params) {
+  // Check the raw value first: cleanAmount would turn "-50" into "50".
+  const rawAmount = (params.get('amount') ?? '').replace(/,/g, '').trim()
+  const category = params.get('category') ?? ''
+  const mood = params.get('mood') ?? ''
+  return {
+    amount: /^\d+(\.\d+)?$/.test(rawAmount) && Number(rawAmount) > 0 ? cleanAmount(rawAmount) : '',
+    category: CATEGORIES.includes(category) ? category : '',
+    mood: MOODS.includes(mood) ? mood : '',
+    note: (params.get('note') ?? '').slice(0, 500),
+  }
+}
+
 // ─── LogScreen ────────────────────────────────────────────────────────────────
 
 export default function LogScreen() {
   const navigate = useNavigate()
   const reduceMotion = useReducedMotion()
-  const [amount,    setAmount]    = useState('')
-  const [category,  setCategory]  = useState('')
-  const [mood,      setMood]      = useState('')
-  const [note,      setNote]      = useState('')
+  const [searchParams] = useSearchParams()
+  const [prefill] = useState(() => prefillFrom(searchParams))
+  const [amount,    setAmount]    = useState(prefill.amount)
+  const [category,  setCategory]  = useState(prefill.category)
+  const [mood,      setMood]      = useState(prefill.mood)
+  const [note,      setNote]      = useState(prefill.note)
   const [dateTime,  setDateTime]  = useState(() => toLocalInputValue(new Date()))
-  const [missingFields, setMissingFields] = useState([])
-  const [draftBanner,   setDraftBanner]   = useState('')
   const [loading,   setLoading]   = useState(false)
   const [error,     setError]     = useState('')
   const [fieldError, setFieldError] = useState({ field: null, message: '' })
   const [celebrating, setCelebrating] = useState(false)
   const [showNudge,  setShowNudge]  = useState(false)
   const [nudgeData,  setNudgeData]  = useState(null)
+  // Receipt draft: which fields the receipt couldn't fill, and whether it was a sample.
+  // Draft from a receipt or a description: which fields it couldn't fill, where it came from,
+  // and whether it was a sample.
+  const [draft, setDraft] = useState(null) // { missing: Set<'amount'|'category'|'date_time'>, source: 'receipt'|'text', mocked }
+  const [parsing, setParsing] = useState(null) // null | 'receipt' | 'text'
 
   const amountRef = useRef(null)
+  const fileRef = useRef(null)
   const categoryRef = useRef(null)
   const moodRef = useRef(null)
 
@@ -287,6 +323,65 @@ export default function LogScreen() {
     setCelebrating(true)
     setTimeout(() => navigate('/dashboard'), reduceMotion ? 300 : 1000)
   }
+
+  // Fill the form from a parsed draft. Anything the parser couldn't supply is
+  // cleared and highlighted. Receipts never carry a mood; a description may.
+  const applyDraft = (d, source, mocked) => {
+    const missing = new Set()
+
+    if (d.amount != null && Number(d.amount) > 0) setAmount(cleanAmount(String(d.amount)))
+    else { setAmount(''); missing.add('amount') }
+
+    if (d.category && CATEGORIES.includes(d.category)) setCategory(d.category)
+    else { setCategory(''); missing.add('category') }
+
+    setMood(source === 'text' && MOODS.includes(d.mood) ? d.mood : '')
+    setNote(d.note ?? '')
+
+    const when = d.date_time ? new Date(d.date_time) : null
+    if (when && !Number.isNaN(when.getTime())) setDateTime(toLocalInputValue(when))
+    else { setDateTime(toLocalInputValue(new Date())); missing.add('date_time') }
+
+    setFieldError({ field: null, message: '' })
+    setDraft({ missing, source, mocked: Boolean(mocked) })
+  }
+
+  const runParse = async (source, request) => {
+    if (parsing) return
+    setParsing(source)
+    setError('')
+    try {
+      const result = await request()
+      if (!result) return // 401: already redirecting to login
+      applyDraft(result.draft ?? {}, source, result.mocked)
+    } catch (err) {
+      setError(err.message || (source === 'text' ? "Couldn't understand that." : "Couldn't read that receipt."))
+    } finally {
+      setParsing(null)
+    }
+  }
+
+  const handleReceipt = file => { if (file) runParse('receipt', () => api.parseReceipt(file)) }
+  const handleDescribe = text => runParse('text', () => api.parseText(text))
+
+  const clearDraft = () => {
+    setDraft(null)
+    setAmount('')
+    setCategory('')
+    setNote('')
+    setDateTime(toLocalInputValue(new Date()))
+    setError('')
+  }
+
+  // Hints show only while the field is still unfilled. Date counts as filled once edited.
+  const hints = DRAFT_HINTS[draft?.source ?? 'receipt']
+  const hint = {
+    amount:    draft?.missing.has('amount') && !amount ? hints.amount : '',
+    category:  draft?.missing.has('category') && !category ? hints.category : '',
+    date_time: draft?.missing.has('date_time') ? hints.date_time : '',
+    mood:      draft && !mood ? hints.mood : '',
+  }
+  const highlighted = Object.values(hint).filter(Boolean).length
 
   const flag = (field, message) => {
     setFieldError({ field, message })
@@ -306,41 +401,6 @@ export default function LogScreen() {
 
   const errorFor = field => (fieldError.field === field ? fieldError.message : '')
 
-  const clearMissing = (field) => {
-    setMissingFields(prev => prev.filter(f => f !== field))
-  }
-
-  const handleDraftParsed = (draft, source) => {
-    if (draft.amount !== null && draft.amount !== undefined) setAmount(String(draft.amount))
-    else setAmount('')
-
-    if (draft.category) setCategory(draft.category)
-    else setCategory('')
-
-    if (draft.mood) setMood(draft.mood)
-    else setMood('')
-
-    if (draft.note) setNote(draft.note)
-
-    if (draft.date_time) {
-      const parsedDate = new Date(draft.date_time)
-      if (!Number.isNaN(parsedDate.getTime())) {
-        setDateTime(toLocalInputValue(parsedDate))
-      }
-    }
-
-    const missing = Array.isArray(draft.missing_fields) ? draft.missing_fields : []
-    setMissingFields(missing)
-
-    if (source === 'receipt' && missing.includes('mood')) {
-      setDraftBanner('Receipt parsed! How were you feeling when you spent this?')
-    } else if (missing.length > 0) {
-      setDraftBanner(`Draft filled! Please complete the highlighted ${missing.join(', ')} field(s).`)
-    } else {
-      setDraftBanner('Draft filled! Review and hit Save spend.')
-    }
-  }
-
   const handleSubmit = async (e) => {
     e.preventDefault()
     if (loading || celebrating) return
@@ -357,11 +417,12 @@ export default function LogScreen() {
       }
 
       const user = JSON.parse(localStorage.getItem('user'))
+      // nudge_preference is a comma-separated list since onboarding became multi-select.
       const nudgePref = user?.nudge_preference
-      const shouldCheckNudge = Array.isArray(nudgePref)
+      const wantsNudge = Array.isArray(nudgePref)
         ? nudgePref.includes('Nudge me in the moment')
         : String(nudgePref || '').includes('Nudge me in the moment')
-      if (shouldCheckNudge) {
+      if (wantsNudge) {
         const nudgeResult = await api.checkNudge(mood, category)
         if (nudgeResult?.should_nudge) {
           setNudgeData(nudgeResult)
@@ -375,7 +436,7 @@ export default function LogScreen() {
       if (res?.message === 'Transaction logged') {
         celebrateThenGoHome()
       } else {
-        setError(res?.detail || res?.error || 'Could not log transaction.')
+        setError(errorMessage(res, 'Could not log transaction.'))
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -397,7 +458,7 @@ export default function LogScreen() {
       if (result?.message === 'Transaction logged') {
         celebrateThenGoHome()
       } else {
-        setError(result?.detail || result?.error || 'Could not log transaction.')
+        setError(errorMessage(result, 'Could not log transaction.'))
       }
     } catch {
       setError('Something went wrong.')
@@ -435,6 +496,17 @@ export default function LogScreen() {
           <h1 className="text-[18px] font-semibold text-ink">Log a spend</h1>
         </div>
 
+        <ReceiptPanel
+          fileRef={fileRef}
+          parsing={parsing}
+          draft={draft}
+          highlighted={highlighted}
+          onPick={handleReceipt}
+          onDescribe={handleDescribe}
+          onError={setError}
+          onClear={clearDraft}
+        />
+
         <div className="flex flex-col gap-6 lg:grid lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)] lg:gap-10 lg:items-start">
           {/* Left column (desktop) */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
@@ -447,46 +519,39 @@ export default function LogScreen() {
             </div>
 
             {/* Mood */}
-            <fieldset className={`order-3 border-0 p-0 m-0 min-w-0 rounded-field ${missingFields.includes('mood') ? 'ring-2 ring-primary p-3' : ''}`}>
-              <div className="flex items-center justify-between gap-2 mb-3">
-                <legend id="mood-label" className="text-base font-semibold text-ink">How were you feeling?</legend>
-                {missingFields.includes('mood') && (
-                  <span className="text-[10px] font-semibold uppercase tracking-wide text-primary">Fill this</span>
-                )}
-              </div>
-              <div ref={moodRef}>
+            <fieldset className="order-3 border-0 p-0 m-0 min-w-0">
+              <legend id="mood-label" className="text-base font-semibold text-ink mb-3">How were you feeling?</legend>
+              <div
+                ref={moodRef}
+                className={`rounded-field border p-2 -m-2 ${hint.mood ? '' : 'border-transparent'}`}
+                style={hint.mood ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+              >
                 <ChipGroup
                   label="How were you feeling?"
                   options={MOODS}
                   value={mood}
+                  aria-invalid={Boolean(hint.mood) || fieldError.field === 'mood' || undefined}
+                  aria-describedby={describedBy(hint.mood && 'mood-hint', fieldError.field === 'mood' && 'mood-error')}
                   onChange={m => {
                     setMood(m)
-                    clearMissing('mood')
                     if (fieldError.field === 'mood') setFieldError({ field: null, message: '' })
                   }}
                 />
               </div>
+              <Hint id="mood-hint">{hint.mood}</Hint>
               <FieldError id="mood-error">{errorFor('mood')}</FieldError>
             </fieldset>
           </div>
 
           {/* Right column (desktop) */}
           <div className="contents lg:flex lg:flex-col lg:gap-6">
-            <div className="order-2 flex flex-col gap-3">
-              <SmartQuickFill onParsed={handleDraftParsed} />
-              {draftBanner && (
-                <div className="rounded-field border border-primary/40 bg-primary/10 px-3 py-2 text-xs font-medium text-ink">
-                  {draftBanner}
-                </div>
-              )}
-            </div>
-
             {/* Amount */}
-            <div className={`order-2 flex flex-col items-center rounded-field py-2 ${missingFields.includes('amount') ? 'ring-2 ring-primary' : ''}`}>
-              <label htmlFor="amount" className="text-sm text-muted">
-                Amount {missingFields.includes('amount') ? '(Fill this)' : ''}
-              </label>
-              <div className="flex items-baseline justify-center mt-1 max-w-full">
+            <div className="order-2 flex flex-col items-center">
+              <label htmlFor="amount" className="text-sm text-muted">Amount</label>
+              <div
+                className={`flex items-baseline justify-center mt-1 max-w-full rounded-field border px-4 ${hint.amount ? '' : 'border-transparent'}`}
+                style={hint.amount ? { borderColor: AMBER_BORDER, background: AMBER_BG } : undefined}
+              >
                 <span className="text-xl font-bold text-muted mr-1" aria-hidden="true">₹</span>
                 <input
                   id="amount"
@@ -498,15 +563,15 @@ export default function LogScreen() {
                   value={amount}
                   onChange={e => {
                     setAmount(cleanAmount(e.target.value))
-                    clearMissing('amount')
                     if (fieldError.field === 'amount') setFieldError({ field: null, message: '' })
                   }}
-                  aria-invalid={fieldError.field === 'amount'}
-                  aria-describedby={fieldError.field === 'amount' ? 'amount-error' : undefined}
+                  aria-invalid={fieldError.field === 'amount' || Boolean(hint.amount)}
+                  aria-describedby={describedBy(hint.amount && 'amount-hint', fieldError.field === 'amount' && 'amount-error')}
                   className="bg-transparent border-0 outline-none text-center text-2xl font-bold text-ink placeholder:text-subtle min-w-0 max-w-full rounded-field focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
                   style={{ width: amountWidth }}
                 />
               </div>
+              <Hint id="amount-hint">{hint.amount}</Hint>
               <FieldError id="amount-error">{errorFor('amount')}</FieldError>
             </div>
 
@@ -514,18 +579,17 @@ export default function LogScreen() {
             <div className="order-4 flex flex-col gap-3">
               <div className="grid grid-cols-2 gap-3">
                 <div>
-                  <Tile label="Category" htmlFor="category" needed={missingFields.includes('category')}>
+                  <Tile label="Category" htmlFor="category" missing={hint.category}>
                     <select
                       id="category"
                       ref={categoryRef}
                       value={category}
                       onChange={e => {
                         setCategory(e.target.value)
-                        clearMissing('category')
                         if (fieldError.field === 'category') setFieldError({ field: null, message: '' })
                       }}
-                      aria-invalid={fieldError.field === 'category'}
-                      aria-describedby={fieldError.field === 'category' ? 'category-error' : undefined}
+                      aria-invalid={fieldError.field === 'category' || Boolean(hint.category)}
+                      aria-describedby={describedBy(hint.category && 'category-hint', fieldError.field === 'category' && 'category-error')}
                       className="w-full appearance-none bg-transparent border-0 outline-none p-0 pr-5 mt-1 text-md font-semibold text-ink truncate cursor-pointer"
                     >
                       <option value="" disabled>Choose</option>
@@ -533,21 +597,32 @@ export default function LogScreen() {
                     </select>
                     <svg className="absolute right-4 bottom-4 text-muted pointer-events-none" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" aria-hidden="true"><path d="M6 9l6 6 6-6" /></svg>
                   </Tile>
+                  <Hint id="category-hint">{hint.category}</Hint>
                   <FieldError id="category-error">{errorFor('category')}</FieldError>
                 </div>
 
-                <Tile label="When" htmlFor="when">
+                <div>
+                <Tile label="When" htmlFor="when" missing={hint.date_time}>
                   <p className="mt-1 text-md font-semibold text-ink truncate" aria-hidden="true">{friendlyWhen(dateTime)}</p>
                   {/* The native picker sits invisibly over the tile; the text above is what people read. */}
                   <input
                     id="when"
                     type="datetime-local"
                     value={dateTime}
-                    onChange={e => setDateTime(e.target.value)}
+                    onChange={e => {
+                      setDateTime(e.target.value)
+                      if (draft?.missing.has('date_time')) {
+                        setDraft(prev => ({ ...prev, missing: new Set([...prev.missing].filter(f => f !== 'date_time')) }))
+                      }
+                    }}
                     onClick={e => e.currentTarget.showPicker?.()}
+                    aria-invalid={Boolean(hint.date_time) || undefined}
+                    aria-describedby={hint.date_time ? 'when-hint' : undefined}
                     className="absolute inset-0 w-full h-full opacity-0 cursor-pointer"
                   />
                 </Tile>
+                <Hint id="when-hint">{hint.date_time}</Hint>
+                </div>
               </div>
 
               <Tile label="Note (optional)" htmlFor="note">

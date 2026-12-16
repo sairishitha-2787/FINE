@@ -1,9 +1,10 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { api } from '../api/client'
-import Wordmark from '../components/ui/Wordmark'
+import { api, errorMessage } from '../api/client'
 import Character from '../components/Character'
+import { Button } from '../components/ui'
+import { focusRing } from '../components/ui/focus'
 
 // ─── Questions ────────────────────────────────────────────────────────────────
 
@@ -37,115 +38,100 @@ const STEPS = [
   },
 ]
 
-// ─── StepDots ─────────────────────────────────────────────────────────────────
+// ─── Progress dots ────────────────────────────────────────────────────────────
 
-function StepDots({ current }) {
+function ProgressDots({ current }) {
   return (
-    <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', marginBottom: '32px' }}>
-      {STEPS.map((_, i) => {
-        const completed = i < current
-        const active    = i === current
+    <div
+      role="progressbar"
+      aria-label="Onboarding progress"
+      aria-valuemin={1}
+      aria-valuemax={STEPS.length}
+      aria-valuenow={current + 1}
+      aria-valuetext={`Question ${current + 1} of ${STEPS.length}`}
+      className="flex items-center justify-center gap-2"
+    >
+      {STEPS.map((_, i) => (
+        <span
+          key={i}
+          aria-hidden="true"
+          className={`h-2 rounded-pill transition-all duration-300 ${
+            i === current ? 'w-6 bg-primary' : i < current ? 'w-2 bg-primary' : 'w-2 bg-border'
+          }`}
+        />
+      ))}
+    </div>
+  )
+}
+
+// ─── Options: full-width outline buttons, plum when chosen ────────────────────
+
+function OptionList({ label, options, value, onChange }) {
+  const refs = useRef([])
+  const current = options.indexOf(value)
+
+  // Arrow keys move and select, as a radiogroup should.
+  function handleKeyDown(e, i) {
+    const keys = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }
+    if (!(e.key in keys)) return
+    e.preventDefault()
+    const next = (i + keys[e.key] + options.length) % options.length
+    onChange(options[next])
+    refs.current[next]?.focus()
+  }
+
+  return (
+    <div role="radiogroup" aria-label={label} className="flex flex-col gap-3">
+      {options.map((opt, i) => {
+        const selected = opt === value
         return (
-          <div key={i} style={{ display: 'flex', alignItems: 'center' }}>
-            <motion.div
-              animate={{
-                backgroundColor: completed || active ? 'var(--color-primary)' : 'rgba(107,100,120,0.25)',
-                boxShadow: active
-                  ? 'none'
-                  : completed
-                  ? 'none'
-                  : 'none',
-              }}
-              transition={{ duration: 0.4, ease: 'easeInOut' }}
-              style={{ width: '12px', height: '12px', borderRadius: '50%', flexShrink: 0 }}
-            />
-            {i < STEPS.length - 1 && (
-              <motion.div
-                animate={{
-                  backgroundColor: completed
-                    ? 'var(--color-primary)'
-                    : 'rgba(107,100,120,0.13)',
-                  boxShadow: completed ? 'none' : 'none',
-                }}
-                transition={{ duration: 0.4, ease: 'easeInOut' }}
-                style={{ width: '60px', height: '2px', flexShrink: 0 }}
-              />
-            )}
-          </div>
+          <Button
+            key={opt}
+            ref={el => { refs.current[i] = el }}
+            variant="outline"
+            role="radio"
+            aria-checked={selected}
+            tabIndex={selected || (current === -1 && i === 0) ? 0 : -1}
+            onClick={() => onChange(opt)}
+            onKeyDown={e => handleKeyDown(e, i)}
+            className={`w-full h-[52px] text-md transition-colors ${
+              selected ? 'bg-primary! border-primary! text-white!' : ''
+            }`}
+          >
+            {opt}
+          </Button>
         )
       })}
     </div>
   )
 }
 
-// ─── PixelCheckbox ────────────────────────────────────────────────────────────
-
-function PixelCheckbox({ selected }) {
+// Multi-select version: each option is its own tab stop and toggles on
+// click / Space / Enter, with a tick so "chosen" isn't shown by colour alone.
+function CheckList({ label, describedBy, options, values, onToggle }) {
   return (
-    <div style={{
-      width: '16px', height: '16px', flexShrink: 0,
-      border: `2px solid ${selected ? 'var(--color-primary)' : 'var(--color-muted)'}`,
-      backgroundColor: selected ? 'var(--color-primary)' : 'transparent',
-      borderRadius: '2px',
-      display: 'flex', alignItems: 'center', justifyContent: 'center',
-      position: 'relative',
-      transition: 'background-color 0.15s, border-color 0.15s',
-    }}>
-      {selected && (
-        <>
-          {/* Pixel checkmark — vertical bar of L */}
-          <div style={{
-            position: 'absolute',
-            width: '2px', height: '6px',
-            backgroundColor: '#fff',
-            bottom: '2px', left: '3px',
-            transform: 'rotate(-45deg)',
-            transformOrigin: 'bottom left',
-          }} />
-          {/* Horizontal bar of L */}
-          <div style={{
-            position: 'absolute',
-            width: '8px', height: '2px',
-            backgroundColor: '#fff',
-            bottom: '2px', left: '3px',
-            transform: 'rotate(-45deg)',
-            transformOrigin: 'bottom left',
-          }} />
-        </>
-      )}
+    <div role="group" aria-label={label} aria-describedby={describedBy} className="flex flex-col gap-3">
+      {options.map(opt => {
+        const checked = values.includes(opt)
+        return (
+          <Button
+            key={opt}
+            variant="outline"
+            role="checkbox"
+            aria-checked={checked}
+            onClick={() => onToggle(opt)}
+            className={`w-full h-[52px] text-md transition-colors ${
+              checked ? 'bg-primary! border-primary! text-white!' : ''
+            }`}
+          >
+            <span aria-hidden="true" className={`inline-flex items-center justify-center size-5 rounded-[6px] border mr-1 text-[13px] leading-none ${
+              checked ? 'border-white bg-white text-primary' : 'border-border-dashed'
+            }`}>{checked ? '✓' : ''}</span>
+            {opt}
+          </Button>
+        )
+      })}
     </div>
-  )
-}
-
-// ─── OptionRow ────────────────────────────────────────────────────────────────
-
-function OptionRow({ label, selected, onSelect }) {
-  const [hovered, setHovered] = useState(false)
-
-  return (
-    <motion.div
-      whileTap={{ scale: 0.98 }}
-      onClick={onSelect}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        display: 'flex', alignItems: 'center', gap: '12px',
-        padding: '12px 16px',
-        backgroundColor: selected ? 'rgba(59,37,89,0.06)' : hovered ? 'rgba(107,100,120,0.06)' : 'var(--color-bg)',
-        border: `1px solid ${selected ? 'var(--color-primary)' : hovered ? 'var(--color-muted)' : 'rgba(107,100,120,0.19)'}`,
-        borderRadius: '4px',
-        cursor: 'pointer',
-        transition: 'background-color 0.15s, border-color 0.15s',
-        userSelect: 'none',
-      }}
-    >
-      <PixelCheckbox selected={selected} />
-      <span style={{
-        fontFamily: 'var(--font-sans)',
-        fontSize: '14px',
-        color: 'var(--color-ink)',
-      }}>{label}</span>
-    </motion.div>
   )
 }
 
@@ -217,7 +203,7 @@ export default function OnboardingScreen() {
         }))
         navigate('/dashboard')
       } else {
-        setError(res?.detail || res?.error || 'Something went wrong.')
+        setError(errorMessage(res, 'Something went wrong.'))
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -226,181 +212,80 @@ export default function OnboardingScreen() {
   }
 
   const slideVariants = {
-    enter:  (dir) => ({ x: dir > 0 ? 60 : -60, opacity: 0 }),
+    enter:  (dir) => ({ x: dir > 0 ? 40 : -40, opacity: 0 }),
     center: { x: 0, opacity: 1 },
-    exit:   (dir) => ({ x: dir > 0 ? -60 : 60, opacity: 0 }),
+    exit:   (dir) => ({ x: dir > 0 ? -40 : 40, opacity: 0 }),
   }
 
+  const isLast = currentStep === STEPS.length - 1
+  const catMood = isLast ? 'Excited' : 'Happy'
+
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: 'var(--color-bg)',
-      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '24px',
-      position: 'relative',
-    }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
-          var(--color-bg)
-        `,
-      }} />
+    <div className="min-h-screen bg-bg flex justify-center px-5 py-8">
+      <main className="w-full max-w-[480px] flex flex-col gap-6">
+        <div className="relative flex items-center justify-center h-10">
+          {currentStep > 0 && (
+            <button
+              type="button"
+              onClick={goBack}
+              className={`absolute left-0 h-10 px-2 text-base font-semibold text-muted cursor-pointer rounded-field ${focusRing}`}
+            >
+              ← Back
+            </button>
+          )}
+          <ProgressDots current={currentStep} />
+        </div>
 
-      {/* Cat above the card from 768px */}
-      <div className="hidden md:block relative z-[1] mb-4">
-        <Character kind="cat" mood="Calm" size={96} />
-      </div>
+        <div className="flex justify-center">
+          <Character kind="cat" mood={catMood} size={120} />
+        </div>
 
-      {/* Card: 520px on phones, 480px from 768px */}
-      <div className="max-w-[520px] md:max-w-[480px]" style={{
-        position: 'relative', zIndex: 1,
-        width: '100%',
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid rgba(107,100,120,0.19)',
-        borderRadius: '8px',
-        padding: '40px',
-        boxShadow: 'var(--shadow-card)',
-        overflow: 'hidden',
-      }}>
-
-        {/* Brand */}
-        <Wordmark as="p" style={{ textAlign: 'center', margin: '0 0 10px' }} />
-
-        <p style={{
-          fontFamily: 'var(--font-sans)',
-          fontWeight: 300,
-          fontSize: '10px',
-          letterSpacing: '0.3em',
-          textTransform: 'uppercase',
-          color: 'var(--color-muted)',
-          textAlign: 'center',
-          margin: '0 0 28px',
-        }}>Finance Intelligent Ecosystem</p>
-
-        <StepDots current={currentStep} />
-
-        {/* Animated question + options */}
         <AnimatePresence mode="wait" custom={direction}>
-          <motion.div
+          <motion.section
             key={currentStep}
             custom={direction}
             variants={slideVariants}
             initial="enter"
             animate="center"
             exit="exit"
-            transition={{ duration: 0.28, ease: 'easeInOut' }}
+            transition={{ duration: 0.25, ease: 'easeInOut' }}
+            aria-labelledby="onboarding-question"
+            className="flex flex-col gap-5"
           >
-            {/* Question label */}
-            <p style={{
-              fontFamily: 'var(--font-sans)', fontWeight: 700,
-              fontSize: '13px',
-              color: 'var(--color-muted)',
-              textTransform: 'uppercase',
-              marginBottom: '8px',
-              letterSpacing: '0.05em',
-            }}>{step.label}</p>
-
-            {/* Question text */}
-            <p style={{
-              fontFamily: 'var(--font-sans)',
-              fontSize: '18px',
-              fontWeight: 500,
-              color: 'var(--color-ink)',
-              marginBottom: step.multi ? '6px' : '24px',
-            }}>{step.question}</p>
-
-            {step.multi && (
-              <p style={{
-                fontFamily: 'var(--font-sans)',
-                fontSize: '12px',
-                color: 'var(--color-ink-muted)',
-                marginTop: 0,
-                marginBottom: '20px',
-              }}>Select one or more</p>
-            )}
-
-            {/* Options */}
-            <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginBottom: '32px' }}>
-              {step.options.map(opt => (
-                <OptionRow
-                  key={opt}
-                  label={opt}
-                  selected={step.multi ? selected.includes(opt) : selected === opt}
-                  onSelect={() => selectOption(opt)}
-                />
-              ))}
+            <div className="text-center">
+              <p className="text-sm font-semibold text-muted">Question {currentStep + 1} of {STEPS.length}</p>
+              <h1 id="onboarding-question" className="text-lg font-bold text-ink mt-1">{step.question}</h1>
+              {step.multi && <p id="onboarding-multi-hint" className="text-sm text-muted mt-1">Pick one or more</p>}
             </div>
-          </motion.div>
+            {step.multi ? (
+              <CheckList
+                label={step.question}
+                describedBy="onboarding-multi-hint"
+                options={step.options}
+                values={selected}
+                onToggle={selectOption}
+              />
+            ) : (
+              <OptionList
+                label={step.question}
+                options={step.options}
+                value={selected}
+                onChange={selectOption}
+              />
+            )}
+          </motion.section>
         </AnimatePresence>
 
-        {/* Error */}
-        {error && (
-          <p style={{
-            fontFamily: 'var(--font-sans)',
-            fontSize: '13px',
-            color: 'var(--color-primary)',
-            marginBottom: '16px',
-          }}>{error}</p>
-        )}
-
-        {/* Navigation buttons */}
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-          {/* Back — hidden on step 0 */}
-          <div style={{ width: '100px' }}>
-            {currentStep > 0 && (
-              <button
-                onClick={goBack}
-                style={{
-                  background: 'transparent',
-                  border: '1px solid rgba(107,100,120,0.25)',
-                  borderRadius: '4px',
-                  padding: '10px 16px',
-                  fontFamily: 'var(--font-sans)', fontWeight: 700,
-                  fontSize: '12px',
-                  color: 'var(--color-muted)',
-                  cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
-              >
-                ← BACK
-              </button>
-            )}
-          </div>
-
-          {/* Next / Finish */}
-          <button
-            onClick={currentStep < STEPS.length - 1 ? goNext : handleFinish}
+        <div className="mt-auto flex flex-col gap-3 pt-4">
+          {error && <p role="alert" className="text-sm font-semibold text-regret text-center">{error}</p>}
+          <Button
+            onClick={isLast ? handleFinish : goNext}
             disabled={!canAdvance || loading}
-            style={{
-              background: 'var(--color-primary)',
-              border: 'none',
-              borderRadius: '4px',
-              padding: '10px 20px',
-              fontFamily: 'var(--font-sans)', fontWeight: 700,
-              fontSize: '12px',
-              color: '#fff',
-              cursor: canAdvance && !loading ? 'pointer' : 'not-allowed',
-              opacity: canAdvance && !loading ? 1 : 0.45,
-              whiteSpace: 'nowrap',
-              transition: 'opacity 0.15s',
-            }}
           >
-            {loading
-              ? 'loading...'
-              : currentStep < STEPS.length - 1
-              ? 'NEXT →'
-              : 'FINISH →'}
-          </button>
+            {loading ? 'Saving…' : 'Continue'}
+          </Button>
         </div>
-      </div>
+      </main>
     </div>
   )
 }
