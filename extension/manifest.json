@@ -1,0 +1,25 @@
+{
+  "manifest_version": 3,
+  "name": "FINE nudge",
+  "version": "0.2.0",
+  "description": "A gentle check before you pay on Myntra and Amazon, with a sleepy Moon after 10 pm.",
+  "background": {
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "https://www.myntra.com/*",
+        "https://www.amazon.in/*",
+        "https://www.amazon.com/*"
+      ],
+      "js": ["moonSvg.js", "overlay.js"],
+      "run_at": "document_idle"
+    }
+  ],
+  "permissions": ["storage"],
+  "host_permissions": [
+    "http://127.0.0.1:8000/*",
+    "http://localhost:8000/*"
+  ]
+}
