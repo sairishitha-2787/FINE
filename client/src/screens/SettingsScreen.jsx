@@ -1,7 +1,8 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
-import { api } from '../api/client'
+import { api, errorMessage } from '../api/client'
+import { Card as UICard } from '../components/ui'
 
 // ─── Pixel checkbox ───────────────────────────────────────────────────────────
 
@@ -134,15 +135,7 @@ function PreferenceGroup({ label, options, value, onChange }) {
 // ─── Card ─────────────────────────────────────────────────────────────────────
 
 function Card({ children }) {
-  return (
-    <div style={{
-      backgroundColor: 'var(--color-surface)',
-      border: '1px solid rgba(107,100,120,0.19)',
-      borderRadius: '8px',
-      padding: '24px',
-      marginBottom: '16px',
-    }}>{children}</div>
-  )
+  return <UICard className="p-6 mb-4">{children}</UICard>
 }
 
 function SectionLabel({ text }) {
@@ -181,7 +174,7 @@ export default function SettingsScreen() {
         financial_situation: financialSituation,
         nudge_preference:    nudgePreference,
       })
-      if (res && !res.detail) {
+      if (res && !res.detail && !res.error) {
         localStorage.setItem('user', JSON.stringify({
           ...user,
           communication_style: communicationStyle,
@@ -191,7 +184,7 @@ export default function SettingsScreen() {
         setSuccess(true)
         setTimeout(() => setSuccess(false), 3000)
       } else {
-        setError(res?.detail || 'Something went wrong.')
+        setError(errorMessage(res, 'Something went wrong.'))
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -203,19 +196,8 @@ export default function SettingsScreen() {
     <div style={{
       minHeight: '100vh',
       backgroundColor: 'var(--color-bg)',
-      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
       position: 'relative',
     }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, transparent 0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, transparent 0%, transparent 60%),
-          var(--color-bg)
-        `,
-      }} />
 
       <div style={{ position: 'relative', zIndex: 1, maxWidth: '560px', margin: '0 auto', padding: '32px 24px' }}>
 

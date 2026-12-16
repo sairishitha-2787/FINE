@@ -2,6 +2,8 @@ import { useState, useEffect, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api } from '../api/client'
+import LoadError from '../components/LoadError'
+import CatEmptyState, { NoTransactions } from '../components/EmptyState'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -87,8 +89,8 @@ function DetailModal({ tx, onClose }) {
             zIndex: 50,
             width: '90%', maxWidth: '400px',
             backgroundColor: 'var(--color-surface)',
-            border: '1px solid rgba(107,100,120,0.25)',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-card)',
+            boxShadow: 'var(--shadow-card)',
             padding: '32px',
           }}
         >
@@ -209,6 +211,7 @@ export default function TransactionsScreen() {
 
   const [transactions, setTransactions]           = useState([])
   const [loading, setLoading]                     = useState(true)
+  const [loadError, setLoadError]                 = useState('')
   const [selectedTransaction, setSelectedTransaction] = useState(null)
   const [filterCategory, setFilterCategory]       = useState('All')
   const [filterMood, setFilterMood]               = useState('All')
@@ -231,8 +234,7 @@ export default function TransactionsScreen() {
           setAmountRange([lo, hi])
         }
       })
-
-      .catch(() => {})
+      .catch(err => setLoadError(err.message))
       .finally(() => setLoading(false))
   }, [])
 
@@ -257,19 +259,8 @@ export default function TransactionsScreen() {
     <div style={{
       minHeight: '100vh',
       backgroundColor: 'var(--color-bg)',
-      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
       position: 'relative',
     }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
-          var(--color-bg)
-        `,
-      }} />
 
       <div style={{ position: 'relative', zIndex: 1, maxWidth: '680px', margin: '0 auto', padding: '32px 24px' }}>
 
@@ -312,8 +303,8 @@ export default function TransactionsScreen() {
             marginBottom: '24px',
             padding: '20px',
             backgroundColor: 'var(--color-surface)',
-            border: '1px solid rgba(107,100,120,0.13)',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-card)',
+            boxShadow: 'var(--shadow-card)',
           }}>
             {/* Category */}
             <div>
@@ -374,13 +365,15 @@ export default function TransactionsScreen() {
               fontSize: '13px', color: 'var(--color-muted)', letterSpacing: '0.1em',
             }}>LOADING...</p>
           </div>
+        ) : loadError ? (
+          <LoadError message={loadError} />
         ) : transactions.length === 0 || filtered.length === 0 ? (
           <EmptyState hasTransactions={transactions.length > 0} navigate={navigate} />
         ) : (
           <div style={{
             backgroundColor: 'var(--color-surface)',
-            border: '1px solid rgba(107,100,120,0.13)',
-            borderRadius: '8px',
+            borderRadius: 'var(--radius-card)',
+            boxShadow: 'var(--shadow-card)',
             overflow: 'hidden',
           }}>
             {filtered.map((tx, i) => (
@@ -409,47 +402,12 @@ export default function TransactionsScreen() {
 // ─── Empty State ──────────────────────────────────────────────────────────────
 
 function EmptyState({ hasTransactions, navigate }) {
+  if (!hasTransactions) return <NoTransactions onLog={() => navigate('/log')} />
   return (
-    <div style={{ textAlign: 'center', paddingTop: '80px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
-      <p style={{
-        fontFamily: 'var(--font-sans)', fontWeight: 700,
-        fontSize: '14px', color: 'var(--color-muted)', margin: 0,
-      }}>
-        {hasTransactions ? 'NO MATCHES' : 'NO TRANSACTIONS YET'}
-      </p>
-      <p style={{
-        fontFamily: 'var(--font-sans)',
-        fontSize: '14px', color: 'rgba(107,100,120,0.44)', margin: 0,
-      }}>
-        {hasTransactions
-          ? 'Try adjusting your filters.'
-          : 'Your spending history will appear here.'}
-      </p>
-      {!hasTransactions && (
-        <span
-          onClick={() => navigate('/log')}
-          style={{
-            fontFamily: 'var(--font-sans)',
-            fontSize: '14px', color: 'var(--color-primary)', cursor: 'pointer',
-          }}
-        >
-          Log your first transaction →
-        </span>
-      )}
-      <button
-        onClick={() => navigate('/dashboard')}
-        style={{
-          marginTop: '8px',
-          background: 'transparent',
-          border: '1px solid rgba(107,100,120,0.25)',
-          borderRadius: '4px',
-          padding: '10px 20px',
-          fontFamily: 'var(--font-sans)', fontWeight: 700,
-          fontSize: '12px',
-          color: 'var(--color-muted)',
-          cursor: 'pointer',
-        }}
-      >← Back to Dashboard</button>
-    </div>
+    <CatEmptyState
+      mood="Bored"
+      title="Nothing matches"
+      body="Try widening the amount range or setting a filter back to All."
+    />
   )
 }

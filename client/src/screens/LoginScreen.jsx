@@ -1,8 +1,19 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { api } from '../api/client'
-import Wordmark from '../components/ui/Wordmark'
-import Character from '../components/Character'
+import { Link, useNavigate } from 'react-router-dom'
+import { api, errorMessage } from '../api/client'
+import AuthLayout from '../components/AuthLayout'
+import { Button, TextField } from '../components/ui'
+import { focusRing } from '../components/ui/focus'
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+function validate({ email, password }) {
+  const errors = {}
+  if (!email.trim()) errors.email = 'Enter your email.'
+  else if (!EMAIL_RE.test(email.trim())) errors.email = 'That email doesn\'t look right.'
+  if (!password) errors.password = 'Enter your password.'
+  return errors
+}
 
 export default function LoginScreen() {
   const navigate = useNavigate()
@@ -10,9 +21,13 @@ export default function LoginScreen() {
   const [password, setPassword] = useState('')
   const [loading, setLoading]   = useState(false)
   const [error, setError]       = useState('')
+  const [fieldErrors, setFieldErrors] = useState({})
 
   const handleSubmit = async (e) => {
     e.preventDefault()
+    const errors = validate({ email, password })
+    setFieldErrors(errors)
+    if (Object.keys(errors).length) return
     setLoading(true)
     setError('')
     try {
@@ -22,7 +37,7 @@ export default function LoginScreen() {
         localStorage.setItem('user', JSON.stringify(res.user))
         navigate(res.user.onboarding_complete ? '/dashboard' : '/onboarding')
       } else {
-        setError(res.detail || 'Invalid email or password.')
+        setError(errorMessage(res, 'Invalid email or password.'))
       }
     } catch {
       setError('Something went wrong. Please try again.')
@@ -31,177 +46,34 @@ export default function LoginScreen() {
   }
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: 'var(--color-bg)',
-      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
-      display: 'flex',
-      flexDirection: 'column',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '24px',
-      position: 'relative',
-    }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
-          var(--color-bg)
-        `,
-      }} />
-
-      {/* Cat above the card from 768px */}
-      <div className="hidden md:block relative z-[1] mb-4">
-        <Character kind="cat" mood="Calm" size={96} />
-      </div>
-
-      {/* Card: 420px on phones, 480px from 768px */}
-      <div className="max-w-[420px] md:max-w-[480px]" style={{
-        position: 'relative', zIndex: 1,
-        width: '100%',
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid rgba(107,100,120,0.19)',
-        borderRadius: '8px',
-        padding: '40px',
-        boxShadow: 'var(--shadow-card)',
-      }}>
-
-        {/* Brand */}
-        <Wordmark as="p" style={{ textAlign: 'center', margin: '0 0 10px' }} />
-
-        <p style={{
-          fontFamily: 'var(--font-sans)',
-          fontWeight: 300,
-          fontSize: '10px',
-          letterSpacing: '0.3em',
-          textTransform: 'uppercase',
-          color: 'var(--color-muted)',
-          textAlign: 'center',
-          margin: '0 0 24px',
-        }}>Finance Intelligent Ecosystem</p>
-
-        <hr style={{ border: 'none', borderTop: '1px solid rgba(107,100,120,0.13)', marginBottom: '28px' }} />
-
-        <p style={{
-          fontFamily: 'var(--font-sans)', fontWeight: 700,
-          fontSize: '14px',
-          color: 'var(--color-ink)',
-          textAlign: 'center',
-          margin: '0 0 28px',
-        }}>SIGN IN</p>
-
-        <form onSubmit={handleSubmit} style={{ display: 'flex', flexDirection: 'column', gap: '20px' }}>
-          <Field
-            label="Email"
-            type="email"
-            value={email}
-            placeholder="your@email.com"
-            onChange={e => setEmail(e.target.value)}
-          />
-          <Field
-            label="Password"
-            type="password"
-            value={password}
-            placeholder="••••••••"
-            onChange={e => setPassword(e.target.value)}
-          />
-
-          {error && (
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'var(--color-primary)', margin: 0 }}>
-              {error}
-            </p>
-          )}
-
-          <SubmitButton loading={loading} label="SIGN IN →" />
-        </form>
-
-        <p style={{
-          fontFamily: 'var(--font-sans)',
-          fontSize: '13px',
-          color: 'var(--color-muted)',
-          textAlign: 'center',
-          marginTop: '24px',
-          marginBottom: 0,
-        }}>
-          Don't have an account?{' '}
-          <span
-            onClick={() => navigate('/signup')}
-            style={{ color: 'var(--color-primary)', cursor: 'pointer' }}
-          >
-            Sign Up
-          </span>
-        </p>
-      </div>
-    </div>
-  )
-}
-
-function Field({ label, type, value, placeholder, onChange }) {
-  const [focused, setFocused] = useState(false)
-  return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-      <label style={{
-        fontFamily: 'var(--font-sans)',
-        fontSize: '11px',
-        color: 'var(--color-muted)',
-        textTransform: 'uppercase',
-        letterSpacing: '0.1em',
-      }}>{label}</label>
-      <input
-        type={type}
-        value={value}
-        placeholder={placeholder}
-        onChange={onChange}
-        onFocus={() => setFocused(true)}
-        onBlur={() => setFocused(false)}
-        required
-        style={{
-          width: '100%',
-          padding: '12px 16px',
-          backgroundColor: 'var(--color-bg)',
-          border: `1px solid ${focused ? 'var(--color-primary)' : 'rgba(107,100,120,0.25)'}`,
-          borderRadius: '4px',
-          color: 'var(--color-ink)',
-          fontFamily: 'var(--font-sans)',
-          fontSize: '14px',
-          outline: 'none',
-          boxShadow: focused ? '0 0 0 2px rgba(59,37,89,0.19)' : 'none',
-          boxSizing: 'border-box',
-          transition: 'border-color 0.15s, box-shadow 0.15s',
-        }}
-      />
-    </div>
-  )
-}
-
-function SubmitButton({ loading, label }) {
-  const [hovered, setHovered] = useState(false)
-  return (
-    <button
-      type="submit"
-      disabled={loading}
-      onMouseEnter={() => setHovered(true)}
-      onMouseLeave={() => setHovered(false)}
-      style={{
-        width: '100%',
-        padding: '14px',
-        background: 'var(--color-primary)',
-        border: 'none',
-        borderRadius: '4px',
-        fontFamily: 'var(--font-sans)', fontWeight: 700,
-        fontSize: '14px',
-        color: '#fff',
-        cursor: loading ? 'not-allowed' : 'pointer',
-        opacity: loading ? 0.7 : 1,
-        filter: hovered && !loading ? 'brightness(1.1)' : 'none',
-        transform: hovered && !loading ? 'scale(1.02)' : 'scale(1)',
-        transition: 'filter 0.15s, transform 0.15s',
-      }}
+    <AuthLayout
+      title="Sign in"
+      footer={<>Don't have an account?{' '}
+        <Link to="/signup" className={`font-semibold text-primary rounded-field ${focusRing}`}>Sign up</Link>
+      </>}
     >
-      {loading ? 'loading...' : label}
-    </button>
+      <form onSubmit={handleSubmit} noValidate className="flex flex-col gap-5">
+        <TextField
+          label="Email"
+          type="email"
+          autoComplete="email"
+          value={email}
+          onChange={e => setEmail(e.target.value)}
+          error={fieldErrors.email}
+        />
+        {/* Sign-in failures belong to the credentials, so they sit under the password. */}
+        <TextField
+          label="Password"
+          type="password"
+          autoComplete="current-password"
+          value={password}
+          onChange={e => setPassword(e.target.value)}
+          error={fieldErrors.password || error}
+        />
+        <Button type="submit" disabled={loading} className="mt-1">
+          {loading ? 'Signing in…' : 'Sign in'}
+        </Button>
+      </form>
+    </AuthLayout>
   )
 }

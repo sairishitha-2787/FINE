@@ -1,4 +1,7 @@
+import { useState } from 'react'
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { Offline } from '../EmptyState'
+import useOnline from '../../hooks/useOnline'
 import Button from './Button'
 import TabBar from './TabBar'
 import Wordmark from './Wordmark'
@@ -10,6 +13,8 @@ const NAV = [
   { to: '/patterns', label: 'Patterns', icon: PatternsIcon },
   { to: '/weekly-report', label: 'Report', icon: ReportIcon },
 ]
+
+const REFRESH_ON_RECONNECT = ['/dashboard', '/patterns', '/weekly-report', '/transactions']
 
 function SideNavItem({ to, label, icon }) {
   const Icon = icon
@@ -34,7 +39,20 @@ function SideNavItem({ to, label, icon }) {
 export default function AppShell({ children }) {
   const navigate = useNavigate()
   // Log is a focused task with its own pinned Save button, so phones get no TabBar there.
-  const focusedTask = useLocation().pathname === '/log'
+  const { pathname } = useLocation()
+  const focusedTask = pathname === '/log'
+
+  // Offline: the Cat says so above the screen, which keeps whatever it last loaded.
+  // Back online: data screens remount (and refetch). Screens with forms are left alone
+  // so nothing typed is lost.
+  const online = useOnline()
+  const [prevOnline, setPrevOnline] = useState(online)
+  const [reconnects, setReconnects] = useState(0)
+  if (online !== prevOnline) {
+    setPrevOnline(online)
+    if (online) setReconnects(n => n + 1)
+  }
+  const outletKey = REFRESH_ON_RECONNECT.includes(pathname) ? `${pathname}#${reconnects}` : pathname
 
   return (
     <div className="min-h-screen bg-bg">
@@ -51,7 +69,12 @@ export default function AppShell({ children }) {
 
       <div className={`${focusedTask ? '' : 'pb-[100px]'} md:pb-0 md:pl-60`}>
         <div className="md:max-w-[1120px] md:mx-auto md:p-8">
-          {children ?? <Outlet />}
+          {!online && (
+            <div className="app-column pt-5 md:max-w-none md:px-0 md:pt-0 md:mb-6">
+              <Offline />
+            </div>
+          )}
+          {children ?? <Outlet key={outletKey} />}
         </div>
       </div>
 

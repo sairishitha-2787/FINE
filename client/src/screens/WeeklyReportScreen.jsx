@@ -7,17 +7,36 @@ import {
   AreaChart, Area,
 } from 'recharts'
 import { api } from '../api/client'
+import Character from '../components/Character'
+import LoadError from '../components/LoadError'
+import EmptyState from '../components/EmptyState'
+import { Card } from '../components/ui'
+import { focusRing } from '../components/ui/focus'
+import { ChartTooltip, MoodSwatch } from '../components/charts'
+import { moodColor, X_AXIS, Y_AXIS, BASELINE, PLUM } from '../theme/chartStyle'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
 const CHART_COLORS = ['#3B2559', '#B8325A', '#1F6E50', '#6B6478', '#8E6CC8', '#D97A9B', '#5B7FC7', '#C9A04A']
 
-const MOOD_SYMBOLS = {
-  Stressed: '⚡', Happy: '★', Calm: '☽', Anxious: '!',
-  Sad: '▼', default: '◆',
-}
-
 const TABS = ['OVERVIEW', 'EMOTIONS', 'CATEGORIES', 'IMPROVEMENTS']
+const TAB_LABELS = { OVERVIEW: 'Overview', EMOTIONS: 'Emotions', CATEGORIES: 'Categories', IMPROVEMENTS: 'Improvements' }
+
+const rupees = n => '₹' + Math.round(n).toLocaleString('en-IN')
+
+// A spend the user marked "Worth it" in the check-in.
+// 'worth_it' is the stored value (seed script, PATCH /transactions/{id}/reflection);
+// 'Worth it' is the check-in button label, accepted too.
+const WORTH_IT_VALUES = ['worth_it', 'Worth it']
+const isWorthIt = t => WORTH_IT_VALUES.includes(t.reflection)
+
+const MAX_DRAWN_LEAVES = 6
+
+function sproutMood(n) {
+  if (n === 0) return 'Tired'
+  if (n <= 2) return 'Calm'
+  return 'Happy'
+}
 
 // ─── Date helpers ─────────────────────────────────────────────────────────────
 
@@ -49,118 +68,81 @@ function fmtDate(d) {
 
 // ─── Shared UI ────────────────────────────────────────────────────────────────
 
-function CustomTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null
-  return (
-    <div style={{
-      backgroundColor: 'var(--color-surface)', border: '1px solid var(--color-primary)',
-      borderRadius: '6px', padding: '10px 14px',
-    }}>
-      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)', margin: '0 0 4px' }}>{label}</p>
-      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', fontWeight: 600, color: 'var(--color-ink)', margin: 0 }}>
-        ₹{Number(payload[0].value).toFixed(0)}
-      </p>
-    </div>
-  )
+const wide = 'lg:col-span-2'
+
+function CardLabel({ children }) {
+  return <h3 className="text-xs font-bold text-muted uppercase tracking-[0.08em] mb-4">{children}</h3>
 }
 
-function Card({ children, colSpan = 1, accentColor = 'var(--color-primary)', delay = 0, style = {} }) {
-  return (
-    <motion.div
-      initial={{ opacity: 0, y: 20 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ delay, duration: 0.35 }}
-      // One column below 1024px; wide cards (charts) span both columns above it.
-      className={colSpan > 1 ? 'lg:col-span-2' : undefined}
-      style={{
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid rgba(107,100,120,0.19)',
-        borderTop: `3px solid ${accentColor}`,
-        borderRadius: '12px',
-        padding: '24px',
-        ...style,
-      }}
-    >
-      {children}
-    </motion.div>
-  )
-}
+// ─── Sprout header ────────────────────────────────────────────────────────────
 
-function CardLabel({ text }) {
+function SproutCard({ worthItCount, weekBadge }) {
+  const n = worthItCount
   return (
-    <p style={{
-      fontFamily: 'var(--font-sans)', fontWeight: 700,
-      fontSize: '12px', color: 'var(--color-muted)',
-      textTransform: 'uppercase', letterSpacing: '0.08em',
-      margin: '0 0 16px',
-    }}>{text}</p>
+    <Card as="section" aria-labelledby="sprout-title" className="flex items-center gap-5">
+      <Character
+        kind="sprout"
+        size={96}
+        mood={sproutMood(n)}
+        leaves={Math.min(n, MAX_DRAWN_LEAVES)}
+        label={`Sprout with ${Math.min(n, MAX_DRAWN_LEAVES)} leaves, feeling ${sproutMood(n)}`}
+      />
+      <div className="min-w-0">
+        <p className="text-xs text-muted">{weekBadge}</p>
+        {n === 0 ? (
+          <>
+            <h2 id="sprout-title" className="text-lg font-bold text-ink leading-snug mt-1">No leaves yet.</h2>
+            <p className="text-sm text-muted mt-1">Mark a buy as Worth it to help Sprout grow.</p>
+          </>
+        ) : (
+          <>
+            <h2 id="sprout-title" className="text-lg font-bold text-ink leading-snug mt-1">
+              Sprout grew {n} {n === 1 ? 'leaf' : 'leaves'} this week
+            </h2>
+            <p className="text-sm text-muted mt-1">One leaf for every buy you were glad about.</p>
+          </>
+        )}
+      </div>
+    </Card>
   )
 }
 
 // ─── Hero section ─────────────────────────────────────────────────────────────
 
 function HeroCard({ thisWeekTotal, lastWeekTotal, weekChange, isImprovement, topEmotion, thisWeekTx, detailed }) {
-  const gradientText = {
-    background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))',
-    WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
-  }
-
   return (
-    <motion.div
-      initial={{ opacity: 0, y: 16 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ duration: 0.4 }}
-      style={{
-        backgroundColor: 'var(--color-surface)',
-        border: '1px solid rgba(107,100,120,0.19)',
-        borderRadius: '12px',
-        padding: '24px',
-        marginBottom: '24px',
-      }}
-    >
-      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-muted)', margin: '0 0 8px' }}>
-        This week you spent
-      </p>
-      <p style={{ fontFamily: 'var(--font-sans)', fontSize: '48px', fontWeight: 700, margin: '0 0 12px', lineHeight: 1, ...gradientText }}>
-        ₹{thisWeekTotal.toFixed(0)}
-      </p>
+    <Card as="section" aria-label="This week's total">
+      <p className="text-base text-muted">This week you spent</p>
+      <p className="text-2xl font-bold text-ink leading-none tracking-tight mt-2">{rupees(thisWeekTotal)}</p>
 
       {weekChange !== null && (
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: isImprovement ? 'var(--color-worth)' : 'var(--color-primary)', margin: '0 0 8px' }}>
+        <p className="text-base font-semibold mt-3" style={{ color: isImprovement ? 'var(--color-worth)' : 'var(--color-regret)' }}>
           {isImprovement ? '↓' : '↑'} {Math.abs(weekChange)}% {isImprovement ? 'less' : 'more'} than last week
         </p>
       )}
 
       {topEmotion && (
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'rgba(107,100,120,0.44)', margin: 0 }}>
-          Top trigger: {topEmotion[0]}
+        <p className="flex items-center gap-2 text-sm text-muted mt-2">
+          Top trigger: <MoodSwatch mood={topEmotion[0]} /> {topEmotion[0]}
         </p>
       )}
 
       {detailed && (
-        <>
-          <hr style={{ border: 'none', borderTop: '1px solid rgba(107,100,120,0.13)', margin: '16px 0' }} />
-          <div style={{ display: 'flex', gap: '32px' }}>
-            <div>
-              <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: '0 0 6px' }}>THIS WEEK</p>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '22px', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
-                ₹{thisWeekTotal.toFixed(0)}
-              </p>
-            </div>
-            <div style={{ width: '1px', backgroundColor: 'rgba(107,100,120,0.13)' }} />
-            <div>
-              <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-muted)', margin: '0 0 6px' }}>LAST WEEK</p>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '22px', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>
-                ₹{lastWeekTotal.toFixed(0)}
-              </p>
-            </div>
+        <div className="border-t border-line mt-4 pt-4">
+          <div className="flex gap-8">
+            {[['This week', thisWeekTotal], ['Last week', lastWeekTotal]].map(([label, value]) => (
+              <div key={label}>
+                <p className="text-xs font-bold text-muted uppercase tracking-[0.08em]">{label}</p>
+                <p className="text-lg font-bold text-ink mt-1">{rupees(value)}</p>
+              </div>
+            ))}
           </div>
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'rgba(107,100,120,0.44)', margin: '12px 0 0' }}>
+          <p className="text-xs text-muted mt-3">
             {thisWeekTx.length} transaction{thisWeekTx.length !== 1 ? 's' : ''} this week
           </p>
-        </>
+        </div>
       )}
-    </motion.div>
+    </Card>
   )
 }
 
@@ -183,62 +165,50 @@ function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-      <Card accentColor="var(--color-primary)" delay={0.05}>
-        <CardLabel text="Top Emotion" />
+      <Card>
+        <CardLabel>Top emotion</CardLabel>
         {topEmotion ? (
           <>
-            <p style={{
-              fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '16px',
-              background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))',
-              WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
-              margin: '0 0 8px', lineHeight: 1.6,
-            }}>{topEmotion[0]}</p>
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '28px', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 4px' }}>
-              ₹{topEmotion[1].toFixed(0)}
+            <p className="flex items-center gap-2 text-md font-bold text-primary">
+              <MoodSwatch mood={topEmotion[0]} size={12} />{topEmotion[0]}
             </p>
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>
-              ₹{topEmotionAvg.toFixed(0)} avg per transaction
-            </p>
+            <p className="text-xl font-bold text-ink mt-2">{rupees(topEmotion[1])}</p>
+            <p className="text-xs text-muted">{rupees(topEmotionAvg)} avg per transaction</p>
           </>
         ) : (
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'rgba(107,100,120,0.44)' }}>No data</p>
+          <p className="text-sm text-muted">No data</p>
         )}
       </Card>
 
-      <Card accentColor="var(--color-muted)" delay={0.1}>
-        <CardLabel text="Top Category" />
+      <Card>
+        <CardLabel>Top category</CardLabel>
         {topCategory ? (
           <>
-            <p style={{
-              fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '13px', color: 'var(--color-muted)',
-              margin: '0 0 12px', lineHeight: 1.8,
-            }}>{topCategory[0]}</p>
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '28px', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 4px' }}>
-              ₹{topCategory[1].toFixed(0)}
-            </p>
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)', margin: 0 }}>
+            <p className="text-md font-bold text-primary">{topCategory[0]}</p>
+            <p className="text-xl font-bold text-ink mt-2">{rupees(topCategory[1])}</p>
+            <p className="text-xs text-muted">
               {topCategoryCount} transaction{topCategoryCount !== 1 ? 's' : ''}
             </p>
           </>
         ) : (
-          <p style={{ fontFamily: 'var(--font-sans)', fontSize: '13px', color: 'rgba(107,100,120,0.44)' }}>No data</p>
+          <p className="text-sm text-muted">No data</p>
         )}
       </Card>
 
-      <Card colSpan={2} accentColor="var(--color-primary)" delay={0.15}>
-        <CardLabel text="This Week's Spending" />
+      <Card className={wide}>
+        <CardLabel>This week's spending</CardLabel>
         <ResponsiveContainer width="100%" height={180}>
-          <AreaChart data={timeline} margin={{ top: 10, right: 16, left: 0, bottom: 0 }}>
+          <AreaChart data={timeline} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
             <defs>
-              <linearGradient id="weekAreaGradient" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3B2559" stopOpacity={0.25} />
-                <stop offset="100%" stopColor="#3B2559" stopOpacity={0} />
+              <linearGradient id="weekAreaFill" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0%" stopColor={PLUM} stopOpacity={0.14} />
+                <stop offset="100%" stopColor={PLUM} stopOpacity={0} />
               </linearGradient>
             </defs>
-            <XAxis dataKey="day" tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
-            <Tooltip content={<CustomTooltip />} />
-            <Area type="monotone" dataKey="amount" stroke="#3B2559" strokeWidth={2} fill="url(#weekAreaGradient)" dot={{ fill: '#3B2559', r: 4 }} />
+            <XAxis dataKey="day" {...X_AXIS} />
+            <YAxis {...Y_AXIS} tickFormatter={rupees} />
+            <Tooltip content={<ChartTooltip />} cursor={{ stroke: BASELINE, strokeWidth: 2 }} />
+            <Area type="monotone" dataKey="amount" stroke={PLUM} strokeWidth={2} fill="url(#weekAreaFill)" dot={{ fill: PLUM, r: 3, strokeWidth: 0 }} activeDot={{ r: 5 }} />
           </AreaChart>
         </ResponsiveContainer>
       </Card>
@@ -247,6 +217,17 @@ function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
 }
 
 // ─── Tab: Emotions ────────────────────────────────────────────────────────────
+
+function ListRow({ swatch, label, count, amount }) {
+  return (
+    <li className="ui-card flex items-center gap-3 bg-surface rounded-field shadow-card px-4 py-3">
+      {swatch}
+      <span className="text-base text-ink flex-1 min-w-0 truncate">{label}</span>
+      <span className="text-xs text-muted">{count}×</span>
+      <span className="text-base font-semibold text-primary w-[72px] text-right">{rupees(amount)}</span>
+    </li>
+  )
+}
 
 function EmotionsTab({ emotionTotals, thisWeekTx }) {
   const data = Object.entries(emotionTotals)
@@ -260,51 +241,25 @@ function EmotionsTab({ emotionTotals, thisWeekTx }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-      <Card colSpan={2} accentColor="var(--color-primary)" delay={0.05}>
-        <CardLabel text="Spending by Emotion" />
+      <Card className={wide}>
+        <CardLabel>Spending by emotion</CardLabel>
         <ResponsiveContainer width="100%" height={220}>
-          <BarChart data={data} margin={{ top: 16, right: 16, left: 0, bottom: 0 }}>
-            <defs>
-              <linearGradient id="emotionBarGrad" x1="0" y1="0" x2="0" y2="1">
-                <stop offset="0%" stopColor="#3B2559" />
-                <stop offset="100%" stopColor="#6B6478" />
-              </linearGradient>
-            </defs>
-            <XAxis dataKey="mood" tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} />
-            <YAxis tick={{ fill: '#6B6478', fontFamily: 'Manrope, system-ui, sans-serif', fontSize: 11 }} axisLine={false} tickLine={false} tickFormatter={v => '₹' + v} />
-            <Tooltip content={<CustomTooltip />} />
-            <Bar dataKey="amount" fill="url(#emotionBarGrad)" radius={[4, 4, 0, 0]} />
+          <BarChart data={data} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
+            <XAxis dataKey="mood" {...X_AXIS} />
+            <YAxis {...Y_AXIS} tickFormatter={rupees} />
+            <Tooltip content={<ChartTooltip moods />} cursor={{ fill: BASELINE, opacity: 0.6 }} />
+            <Bar dataKey="amount" radius={[8, 8, 0, 0]}>
+              {data.map(({ mood }) => <Cell key={mood} fill={moodColor(mood)} />)}
+            </Bar>
           </BarChart>
         </ResponsiveContainer>
       </Card>
 
-      <div className="flex flex-col gap-2 lg:col-span-2 lg:grid lg:grid-cols-2">
-        {data.map(({ mood, amount }, i) => (
-          <motion.div
-            key={mood}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.1 + i * 0.05 }}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '12px',
-              backgroundColor: 'var(--color-surface)',
-              border: '1px solid rgba(107,100,120,0.13)',
-              borderRadius: '8px', padding: '12px 16px',
-            }}
-          >
-            <span style={{ fontSize: '16px', width: '20px', textAlign: 'center' }}>
-              {MOOD_SYMBOLS[mood] ?? MOOD_SYMBOLS.default}
-            </span>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-ink)', flex: 1 }}>{mood}</span>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)' }}>
-              {countByMood[mood] || 0}×
-            </span>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', fontWeight: 600, color: 'var(--color-primary)', width: '72px', textAlign: 'right' }}>
-              ₹{amount.toFixed(0)}
-            </span>
-          </motion.div>
+      <ul className="flex flex-col gap-2 lg:col-span-2 lg:grid lg:grid-cols-2 list-none p-0 m-0">
+        {data.map(({ mood, amount }) => (
+          <ListRow key={mood} swatch={<MoodSwatch mood={mood} size={12} />} label={mood} count={countByMood[mood] || 0} amount={amount} />
         ))}
-      </div>
+      </ul>
     </div>
   )
 }
@@ -322,65 +277,46 @@ function CategoriesTab({ categoryTotals, thisWeekTx }) {
   }, {})
 
   const total = data.reduce((s, d) => s + d.amount, 0)
+  const dot = i => (
+    <span aria-hidden="true" className="size-2 rounded-sm shrink-0" style={{ background: CHART_COLORS[i % CHART_COLORS.length] }} />
+  )
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
-      <Card colSpan={2} accentColor="var(--color-muted)" delay={0.05}>
-        <CardLabel text="Spending by Category" />
-        <div style={{ display: 'flex', gap: '16px', alignItems: 'center' }}>
-          <div style={{ flex: '0 0 50%', minWidth: 0 }}>
-          <ResponsiveContainer width="100%" height={200}>
-            <PieChart>
-              <Pie data={data} dataKey="amount" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2}>
-                {data.map((_, i) => (
-                  <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
-                ))}
-              </Pie>
-              <Tooltip content={<CustomTooltip />} />
-            </PieChart>
-          </ResponsiveContainer>
+      <Card className={wide}>
+        <CardLabel>Spending by category</CardLabel>
+        <div className="flex gap-4 items-center">
+          <div className="basis-1/2 min-w-0">
+            <ResponsiveContainer width="100%" height={200}>
+              <PieChart>
+                <Pie data={data} dataKey="amount" nameKey="name" innerRadius={55} outerRadius={85} paddingAngle={2} stroke="none">
+                  {data.map((_, i) => <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />)}
+                </Pie>
+                <Tooltip content={<ChartTooltip />} />
+              </PieChart>
+            </ResponsiveContainer>
           </div>
-          <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: '8px' }}>
-            <div style={{ marginBottom: '4px' }}>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', fontWeight: 700, color: 'var(--color-ink)', margin: '0 0 2px' }}>₹{total.toFixed(0)}</p>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', margin: 0 }}>total</p>
-            </div>
-            {data.slice(0, 5).map(({ category, amount }, i) => (
-              <div key={category} style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-                <div style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', flex: 1, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{category}</span>
-                <span style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-ink)', flexShrink: 0 }}>₹{amount.toFixed(0)}</span>
-              </div>
-            ))}
+          <div className="flex-1 min-w-0">
+            <p className="text-lg font-bold text-ink">{rupees(total)}</p>
+            <p className="text-xs text-muted mb-3">total</p>
+            <ul className="flex flex-col gap-2 list-none p-0 m-0">
+              {data.slice(0, 5).map(({ category, amount }, i) => (
+                <li key={category} className="flex items-center gap-2 text-xs">
+                  {dot(i)}
+                  <span className="text-muted flex-1 truncate">{category}</span>
+                  <span className="text-ink shrink-0">{rupees(amount)}</span>
+                </li>
+              ))}
+            </ul>
           </div>
         </div>
       </Card>
 
-      <div className="flex flex-col gap-2 lg:col-span-2 lg:grid lg:grid-cols-2">
+      <ul className="flex flex-col gap-2 lg:col-span-2 lg:grid lg:grid-cols-2 list-none p-0 m-0">
         {data.map(({ category, amount }, i) => (
-          <motion.div
-            key={category}
-            initial={{ opacity: 0, x: -10 }}
-            animate={{ opacity: 1, x: 0 }}
-            transition={{ delay: 0.1 + i * 0.05 }}
-            style={{
-              display: 'flex', alignItems: 'center', gap: '12px',
-              backgroundColor: 'var(--color-surface)',
-              border: '1px solid rgba(107,100,120,0.13)',
-              borderRadius: '8px', padding: '12px 16px',
-            }}
-          >
-            <div style={{ width: '8px', height: '8px', borderRadius: '2px', backgroundColor: CHART_COLORS[i % CHART_COLORS.length], flexShrink: 0 }} />
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-ink)', flex: 1 }}>{category}</span>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '12px', color: 'var(--color-muted)' }}>
-              {countByCat[category] || 0}×
-            </span>
-            <span style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', fontWeight: 600, color: 'var(--color-primary)', width: '72px', textAlign: 'right' }}>
-              ₹{amount.toFixed(0)}
-            </span>
-          </motion.div>
+          <ListRow key={category} swatch={dot(i)} label={category} count={countByCat[category] || 0} amount={amount} />
         ))}
-      </div>
+      </ul>
     </div>
   )
 }
@@ -390,65 +326,32 @@ function CategoriesTab({ categoryTotals, thisWeekTx }) {
 function ImprovementsTab({ improvements }) {
   if (improvements.length === 0) {
     return (
-      <div style={{ textAlign: 'center', paddingTop: '48px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '12px' }}>
-        <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '13px', color: 'var(--color-muted)', margin: 0 }}>NO COMPARISON DATA YET</p>
-        <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'rgba(107,100,120,0.44)', margin: 0 }}>
-          Keep logging transactions to see weekly improvements.
-        </p>
-      </div>
+      <Card className="text-center">
+        <p className="text-md font-bold text-ink">No comparison yet</p>
+        <p className="text-base text-muted mt-1">Keep logging and next week you'll see where you spent less.</p>
+      </Card>
     )
   }
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 items-start">
-      <p className="lg:col-span-2" style={{
-        fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-worth)',
-        margin: '0 0 8px', letterSpacing: '0.08em',
-      }}>🎉 YOU MADE PROGRESS THIS WEEK</p>
+    <div className="grid grid-cols-1 lg:grid-cols-2 gap-4 items-start">
+      <p className="lg:col-span-2 text-sm font-bold text-worth">You made progress this week</p>
 
-      {improvements.map(({ category, thisWeek, lastWeek, saved }, i) => (
-        <motion.div
-          key={category}
-          initial={{ opacity: 0, y: 12 }}
-          animate={{ opacity: 1, y: 0 }}
-          transition={{ delay: i * 0.08 }}
-          style={{
-            backgroundColor: 'var(--color-surface)',
-            border: '1px solid rgba(31,110,80,0.2)',
-            borderTop: '3px solid var(--color-worth)',
-            borderRadius: '12px',
-            padding: '20px',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between' }}>
-            <div style={{ flex: 1 }}>
-              <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '12px', color: 'var(--color-primary)', margin: '0 0 12px', lineHeight: 1.8 }}>
-                {category}
-              </p>
-              <div style={{ display: 'flex', gap: '24px', marginBottom: '12px' }}>
-                <div>
-                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>This week</p>
-                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', fontWeight: 700, color: 'var(--color-ink)', margin: 0 }}>₹{thisWeek.toFixed(0)}</p>
-                </div>
-                <div>
-                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)', margin: '0 0 4px', textTransform: 'uppercase', letterSpacing: '0.06em' }}>Last week</p>
-                  <p style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', fontWeight: 700, color: 'rgba(22,19,28,0.4)', margin: 0, textDecoration: 'line-through' }}>₹{lastWeek.toFixed(0)}</p>
-                </div>
-              </div>
-              <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', fontWeight: 600, color: 'var(--color-worth)', margin: 0 }}>
-                You saved ₹{saved.toFixed(0)}
-              </p>
+      {improvements.map(({ category, thisWeek, lastWeek, saved }) => (
+        <Card key={category}>
+          <p className="text-sm font-bold text-primary">{category}</p>
+          <div className="flex gap-6 mt-3">
+            <div>
+              <p className="text-xs text-muted uppercase tracking-[0.06em]">This week</p>
+              <p className="text-lg font-bold text-ink">{rupees(thisWeek)}</p>
             </div>
-
-            <motion.div
-              animate={{ y: [0, 4, 0] }}
-              transition={{ duration: 1.5, repeat: Infinity, ease: 'easeInOut' }}
-              style={{ fontSize: '24px', marginLeft: '16px', color: 'var(--color-worth)' }}
-            >
-              ↓
-            </motion.div>
+            <div>
+              <p className="text-xs text-muted uppercase tracking-[0.06em]">Last week</p>
+              <p className="text-lg font-bold text-subtle line-through">{rupees(lastWeek)}</p>
+            </div>
           </div>
-        </motion.div>
+          <p className="text-base font-semibold text-worth mt-3">↓ You saved {rupees(saved)}</p>
+        </Card>
       ))}
     </div>
   )
@@ -460,6 +363,7 @@ export default function WeeklyReportScreen() {
   const navigate = useNavigate()
   const [transactions, setTransactions] = useState([])
   const [loading, setLoading]           = useState(true)
+  const [loadError, setLoadError]       = useState('')
   const [activeTab, setActiveTab]       = useState('overview')
 
   const user               = JSON.parse(localStorage.getItem('user') || '{}')
@@ -469,7 +373,7 @@ export default function WeeklyReportScreen() {
   useEffect(() => {
     api.getTransactions()
       .then(data => setTransactions(data?.transactions || []))
-      .catch(() => {})
+      .catch(err => setLoadError(err.message))
       .finally(() => setLoading(false))
   }, [])
 
@@ -522,78 +426,36 @@ export default function WeeklyReportScreen() {
 
   const weekBadge = `${fmtDate(monday)} — ${fmtDate(sunday)}`
 
+  const worthItCount = thisWeekTx.filter(isWorthIt).length
+
   const tabKey = activeTab.toLowerCase()
 
   return (
-    <div style={{
-      minHeight: '100vh',
-      backgroundColor: 'var(--color-bg)',
-      backgroundImage: 'radial-gradient(circle, rgba(107,100,120,0.19) 1px, transparent 1px)',
-      backgroundSize: '24px 24px',
-      position: 'relative',
-    }}>
-      {/* Nebula glow */}
-      <div style={{
-        position: 'fixed', inset: 0, zIndex: 0, pointerEvents: 'none',
-        background: `
-          radial-gradient(ellipse 70% 50% at 20% 30%, transparent  0%, transparent 70%),
-          radial-gradient(ellipse 50% 60% at 80% 70%, transparent  0%, transparent 60%),
-          var(--color-bg)
-        `,
-      }} />
+    <div className="min-h-screen bg-bg">
+      <main className="app-column pt-5 flex flex-col gap-6 md:max-w-[720px] md:px-0 md:pt-0 lg:max-w-none">
+        <h1 className="text-xl font-bold text-ink">Weekly report</h1>
 
-      <div className="max-w-[640px] lg:max-w-[1080px]" style={{ position: 'relative', zIndex: 1, margin: '0 auto', padding: '32px 24px' }}>
-
-        {/* Header */}
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '8px' }}>
-          <span
-            onClick={() => navigate('/dashboard')}
-            style={{ fontFamily: 'var(--font-sans)', fontSize: '18px', color: 'var(--color-muted)', cursor: 'pointer', lineHeight: 1 }}
-          >←</span>
-          <p style={{
-            fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '14px',
-            background: 'linear-gradient(135deg, var(--color-primary), var(--color-ink))',
-            WebkitBackgroundClip: 'text', WebkitTextFillColor: 'transparent', backgroundClip: 'text',
-            margin: 0,
-          }}>WEEKLY REPORT</p>
-          <div />
-        </div>
-
-        {/* Week badge */}
-        <p style={{
-          fontFamily: 'var(--font-sans)', fontSize: '11px', color: 'var(--color-muted)',
-          textAlign: 'center', margin: '0 0 24px', letterSpacing: '0.05em',
-        }}>{weekBadge}</p>
-
-        {/* Loading */}
         {loading && (
-          <div style={{ textAlign: 'center', paddingTop: '80px' }}>
-            <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '13px', color: 'var(--color-muted)', letterSpacing: '0.1em' }}>
-              LOADING...
-            </p>
-          </div>
+          <p aria-busy="true" className="text-base text-muted text-center pt-16">Loading your week…</p>
         )}
 
-        {/* Empty state */}
-        {!loading && thisWeekTx.length === 0 && (
-          <div style={{ textAlign: 'center', paddingTop: '80px', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '16px' }}>
-            <p style={{ fontFamily: 'var(--font-sans)', fontWeight: 700, fontSize: '13px', color: 'var(--color-muted)', margin: 0 }}>
-              NO TRANSACTIONS THIS WEEK
-            </p>
-            <p style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'rgba(107,100,120,0.44)', margin: 0 }}>
-              Start logging to see your weekly report.
-            </p>
-            <span
-              onClick={() => navigate('/log')}
-              style={{ fontFamily: 'var(--font-sans)', fontSize: '14px', color: 'var(--color-primary)', cursor: 'pointer' }}
-            >
-              Log a transaction →
-            </span>
-          </div>
+        {/* Error: never show an outage as "no transactions this week" */}
+        {!loading && loadError && <LoadError message={loadError} />}
+
+        {!loading && !loadError && (
+          <SproutCard worthItCount={worthItCount} weekBadge={weekBadge} />
         )}
 
-        {/* Main content */}
-        {!loading && thisWeekTx.length > 0 && (
+        {!loading && !loadError && thisWeekTx.length === 0 && (
+          <EmptyState
+            mood="Calm"
+            title="No spends this week"
+            body="Log a spend and your weekly report fills in."
+            action={{ label: 'Log a spend', onClick: () => navigate('/log') }}
+          />
+        )}
+
+        {!loading && !loadError && thisWeekTx.length > 0 && (
           <>
             <HeroCard
               thisWeekTotal={thisWeekTotal}
@@ -605,57 +467,42 @@ export default function WeeklyReportScreen() {
               detailed={isDetailed}
             />
 
-            {/* Tab navigation */}
-            <div style={{
-              display: 'flex',
-              borderBottom: '1px solid rgba(107,100,120,0.13)',
-              marginBottom: '24px',
-              overflowX: 'auto',
-              overflowY: 'hidden',
-            }}>
+            <div role="tablist" aria-label="Report sections" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
               {TABS.map(tab => {
                 const key = tab.toLowerCase()
                 const active = activeTab === key
                 return (
                   <button
                     key={tab}
+                    type="button"
+                    role="tab"
+                    id={`tab-${key}`}
+                    aria-selected={active}
+                    aria-controls="report-panel"
                     onClick={() => setActiveTab(key)}
-                    style={{
-                      background: 'none', border: 'none',
-                      borderBottom: active ? '2px solid var(--color-primary)' : '2px solid transparent',
-                      padding: '10px 16px',
-                      fontFamily: 'var(--font-sans)', fontWeight: 700,
-                      fontSize: '12px',
-                      color: active ? 'var(--color-primary)' : 'rgba(107,100,120,0.44)',
-                      cursor: 'pointer',
-                      whiteSpace: 'nowrap',
-                      marginBottom: '-1px',
-                      transition: 'color 0.15s',
-                    }}
+                    className={`h-10 px-4 rounded-pill border text-base font-semibold whitespace-nowrap cursor-pointer transition-colors ${
+                      active ? 'bg-primary border-primary text-white' : 'bg-surface border-border text-muted'
+                    } ${focusRing}`}
                   >
-                    {tab}
+                    {TAB_LABELS[tab]}
                   </button>
                 )
               })}
             </div>
 
-            {/* Tab content */}
             <AnimatePresence mode="wait">
               <motion.div
                 key={activeTab}
+                id="report-panel"
+                role="tabpanel"
+                aria-labelledby={`tab-${tabKey}`}
                 initial={{ opacity: 0, y: 8 }}
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: -8 }}
                 transition={{ duration: 0.2 }}
               >
                 {tabKey === 'overview' && (
-                  <OverviewTab
-                    topEmotion={topEmotion}
-                    topCategory={topCategory}
-                    emotionTotals={emotionTotals}
-                    categoryTotals={categoryTotals}
-                    thisWeekTx={thisWeekTx}
-                  />
+                  <OverviewTab topEmotion={topEmotion} topCategory={topCategory} thisWeekTx={thisWeekTx} />
                 )}
                 {tabKey === 'emotions' && (
                   <EmotionsTab emotionTotals={emotionTotals} thisWeekTx={thisWeekTx} />
@@ -670,7 +517,7 @@ export default function WeeklyReportScreen() {
             </AnimatePresence>
           </>
         )}
-      </div>
+      </main>
     </div>
   )
 }

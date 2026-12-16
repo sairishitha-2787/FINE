@@ -1,8 +1,10 @@
 import { useState, useEffect, useMemo } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence, useReducedMotion } from 'framer-motion'
 import { api } from '../api/client'
 import Character from '../components/Character'
+import LoadError from '../components/LoadError'
+import { NoTransactions } from '../components/EmptyState'
 import { Card, Button, Wordmark } from '../components/ui'
 import useMediaQuery from '../hooks/useMediaQuery'
 
@@ -325,23 +327,13 @@ function HomeSkeleton({ withInsight }) {
   )
 }
 
-// Stand-in until the shared LoadError component (F3 / U5) exists.
-function LoadError({ onRetry }) {
-  return (
-    <Card className="flex flex-col items-center text-center gap-3" role="alert">
-      <Character kind="cat" mood="Sad" size={72} />
-      <p className="text-md font-semibold text-ink">Couldn't load your week</p>
-      <p className="text-sm text-muted">Check your connection and try again.</p>
-      <Button variant="outline" onClick={onRetry}>Try again</Button>
-    </Card>
-  )
-}
-
 // ─── DashboardScreen ──────────────────────────────────────────────────────────
 
 export default function DashboardScreen() {
+  const navigate = useNavigate()
   const [user] = useState(() => JSON.parse(localStorage.getItem('user') || 'null'))
   const [status, setStatus] = useState('loading') // loading | ready | error
+  const [loadError, setLoadError] = useState('')
   const [data, setData] = useState({ transactions: [], now: 0 })
   const [attempt, setAttempt] = useState(0)
 
@@ -354,11 +346,14 @@ export default function DashboardScreen() {
     api.getTransactions()
       .then(res => {
         if (cancelled || res === undefined) return // undefined: 401, already redirecting
-        if (!Array.isArray(res?.transactions)) { setStatus('error'); return }
         setData({ transactions: res.transactions, now: Date.now() })
         setStatus('ready')
       })
-      .catch(() => { if (!cancelled) setStatus('error') })
+      .catch(err => {
+        if (cancelled) return
+        setLoadError(err.message)
+        setStatus('error')
+      })
     return () => { cancelled = true }
   }, [attempt])
 
@@ -393,9 +388,13 @@ export default function DashboardScreen() {
 
         {status === 'loading' && <HomeSkeleton withInsight={Boolean(insightSentence)} />}
 
-        {status === 'error' && <LoadError onRetry={retry} />}
+        {status === 'error' && <LoadError message={loadError} onRetry={retry} />}
 
-        {status === 'ready' && (
+        {status === 'ready' && data.transactions.length === 0 && (
+          <NoTransactions onLog={() => navigate('/log')} />
+        )}
+
+        {status === 'ready' && data.transactions.length > 0 && (
           <div className={GRID}>
             <div className={LEFT}>
               <WeeklyTotal firstName={firstName} summary={summary} />
