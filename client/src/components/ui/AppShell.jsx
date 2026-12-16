@@ -3,7 +3,8 @@ import Button from './Button'
 import TabBar from './TabBar'
 import Wordmark from './Wordmark'
 import { focusRing } from './focus'
-import { HomeIcon, PatternsIcon, ReportIcon } from './icons'
+import { HomeIcon, PatternsIcon, ReportIcon, LogOutIcon } from './icons'
+import { logOut } from '../../lib/auth'
 
 const NAV = [
   { to: '/dashboard', label: 'Home', icon: HomeIcon },
@@ -47,6 +48,14 @@ export default function AppShell({ children }) {
           {NAV.map(item => <SideNavItem key={item.to} {...item} />)}
         </nav>
         <Button onClick={() => navigate('/log')}>+ Log a spend</Button>
+        <button
+          type="button"
+          onClick={() => logOut(navigate)}
+          className={`mt-auto flex items-center gap-3 h-11 px-4 rounded-pill text-base font-semibold text-muted hover:text-ink cursor-pointer ${focusRing}`}
+        >
+          <LogOutIcon />
+          <span>Log out</span>
+        </button>
       </aside>
 
       <div className={`${focusedTask ? '' : 'pb-[100px]'} md:pb-0 md:pl-60`}>
