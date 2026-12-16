@@ -1,0 +1,4 @@
+# Data scripts (seed generator, fraud-risk check). Not needed by the server.
+numpy>=1.26
+pandas>=2.1
+pytest>=8
