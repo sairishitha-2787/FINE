@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import { motion, AnimatePresence } from 'framer-motion'
 import { api, errorMessage } from '../api/client'
 import { Card as UICard } from '../components/ui'
+import { logOut } from '../lib/auth'
 
 // ─── Pixel checkbox ───────────────────────────────────────────────────────────
 
@@ -306,6 +307,19 @@ export default function SettingsScreen() {
             {loading ? 'SAVING...' : 'SAVE CHANGES →'}
           </button>
         </motion.div>
+
+        <button
+          type="button"
+          onClick={() => logOut(navigate)}
+          style={{
+            width: '100%', marginTop: '12px', padding: '14px',
+            background: 'var(--color-surface)', border: '1px solid var(--color-border)',
+            borderRadius: '4px', fontFamily: 'var(--font-sans)', fontWeight: 700,
+            fontSize: '13px', color: 'var(--color-ink)', cursor: 'pointer',
+          }}
+        >
+          LOG OUT
+        </button>
 
       </div>
     </div>

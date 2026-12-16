@@ -10,6 +10,7 @@ import { withReflections } from '../lib/reflections'
 import { regretStats, insightSentence } from '../lib/regret'
 import { Card, Button, Wordmark } from '../components/ui'
 import useMediaQuery from '../hooks/useMediaQuery'
+import { logOut } from '../lib/auth'
 
 // ─── Formatting ───────────────────────────────────────────────────────────────
 
@@ -82,13 +83,22 @@ function summarise(transactions, now) {
 // ─── Header ───────────────────────────────────────────────────────────────────
 
 function Header({ user }) {
+  const navigate = useNavigate()
   return (
-    <header className="flex items-center justify-between h-10">
+    <header className="flex items-center justify-between gap-3 h-10">
       <Wordmark className="md:hidden" />
+      {/* Phones have no sidebar, so Log out sits here; from 768px it's in the sidebar. */}
+      <button
+        type="button"
+        onClick={() => logOut(navigate)}
+        className="md:hidden ml-auto h-10 px-4 rounded-pill border border-border bg-surface text-sm font-semibold text-ink cursor-pointer focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+      >
+        Log out
+      </button>
       <Link
         to="/settings"
         aria-label="Settings"
-        className="ml-auto size-10 rounded-pill bg-primary text-white flex items-center justify-center text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
+        className="md:ml-auto size-10 shrink-0 rounded-pill bg-primary text-white flex items-center justify-center text-base font-bold focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary"
       >
         {getInitials(user?.name) || '·'}
       </Link>
