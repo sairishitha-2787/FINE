@@ -117,7 +117,7 @@ function HeroCard({ thisWeekTotal, lastWeekTotal, weekChange, isImprovement, top
 
       {weekChange !== null && (
         <p className="text-base font-semibold mt-3" style={{ color: isImprovement ? 'var(--color-worth)' : 'var(--color-regret)' }}>
-          {isImprovement ? '↓' : '↑'} {Math.abs(weekChange)}% {isImprovement ? 'less' : 'more'} than last week
+          {isImprovement ? '↓' : '↑'} {Math.abs(weekChange)}% {isImprovement ? 'less' : 'more'} than this time last week
         </p>
       )}
 
@@ -130,7 +130,7 @@ function HeroCard({ thisWeekTotal, lastWeekTotal, weekChange, isImprovement, top
       {detailed && (
         <div className="border-t border-line mt-4 pt-4">
           <div className="flex gap-8">
-            {[['This week', thisWeekTotal], ['Last week', lastWeekTotal]].map(([label, value]) => (
+            {[['This week', thisWeekTotal], ['Same days last week', lastWeekTotal]].map(([label, value]) => (
               <div key={label}>
                 <p className="text-xs font-bold text-muted uppercase tracking-[0.08em]">{label}</p>
                 <p className="text-lg font-bold text-ink mt-1">{rupees(value)}</p>
@@ -220,7 +220,10 @@ function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
       acc[idx] = (acc[idx] || 0) + t.amount
       return acc
     }, {})
-    return days.map((day, i) => ({ day, amount: byDay[i] || 0 }))
+    // Days still ahead this week have no value, so the line stops at today
+    // instead of dropping to ₹0.
+    const today = (new Date().getDay() + 6) % 7
+    return days.map((day, i) => ({ day, amount: i > today ? null : (byDay[i] || 0) }))
   }, [thisWeekTx])
 
   const topEmotionCount = thisWeekTx.filter(t => t.mood === topEmotion?.[0]).length
@@ -445,22 +448,26 @@ export default function WeeklyReportScreen() {
   // ─── Computed data ───────────────────────────────────────────────────────────
 
   const { monday, sunday }             = getWeekRange()
-  const { monday: lastMonday, sunday: lastSunday } = getLastWeekRange()
+  const { monday: lastMonday } = getLastWeekRange()
 
   const thisWeekTx = transactions.filter(t => {
     const d = new Date(t.date_time)
     return d >= monday && d <= sunday
   })
 
+  // Compare with last week up to this same point in the week (as Home does), so a
+  // Wednesday isn't judged against seven full days.
+  const sameTimeLastWeek = new Date()
+  sameTimeLastWeek.setDate(sameTimeLastWeek.getDate() - 7)
   const lastWeekTx = transactions.filter(t => {
     const d = new Date(t.date_time)
-    return d >= lastMonday && d <= lastSunday
+    return d >= lastMonday && d <= sameTimeLastWeek
   })
 
   const thisWeekTotal = thisWeekTx.reduce((sum, t) => sum + t.amount, 0)
   const lastWeekTotal = lastWeekTx.reduce((sum, t) => sum + t.amount, 0)
   const weekChange    = lastWeekTotal > 0
-    ? ((thisWeekTotal - lastWeekTotal) / lastWeekTotal * 100).toFixed(1)
+    ? Math.round((thisWeekTotal - lastWeekTotal) / lastWeekTotal * 100)
     : null
   const isImprovement = thisWeekTotal < lastWeekTotal
 
@@ -532,7 +539,7 @@ export default function WeeklyReportScreen() {
               detailed={isDetailed}
             />
 
-            <div role="tablist" aria-label="Report sections" className="flex gap-2 overflow-x-auto -mx-1 px-1 pb-1">
+            <div role="tablist" aria-label="Report sections" className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-1">
               {TABS.map(tab => {
                 const key = tab.toLowerCase()
                 const active = activeTab === key

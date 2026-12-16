@@ -94,3 +94,7 @@ body {
 .font-pixel {
   font-family: var(--font-pixel);
 }
+
+/* Sideways-scrolling rows (Report tabs) without a visible scrollbar */
+.no-scrollbar { scrollbar-width: none; }
+.no-scrollbar::-webkit-scrollbar { display: none; }

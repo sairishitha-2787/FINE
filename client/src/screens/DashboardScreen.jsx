@@ -205,7 +205,7 @@ function RecentSpends({ transactions, className = '' }) {
               <div className="min-w-0">
                 <p className="text-base font-semibold text-ink truncate">{tx.note?.trim() || tx.category}</p>
                 <p className="text-sm text-muted truncate">
-                  {tx.category} · {tx.mood} · {dayTime.format(new Date(tx.date_time))}
+                  {[tx.note?.trim() && tx.category, tx.mood, dayTime.format(new Date(tx.date_time))].filter(Boolean).join(' · ')}
                 </p>
               </div>
               <p className="text-base font-semibold text-ink shrink-0">₹{formatAmount(Number(tx.amount) || 0)}</p>

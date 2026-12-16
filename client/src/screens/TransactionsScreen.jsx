@@ -117,7 +117,7 @@ function DetailModal({ tx, onClose }) {
             fontFamily: 'var(--font-sans)',
             fontSize: '32px', fontWeight: 700,
             color: 'var(--color-ink)', margin: '0 0 24px',
-          }}>₹{tx.amount}</p>
+          }}>₹{Number(tx.amount).toLocaleString('en-IN')}</p>
 
           {/* Detail rows */}
           <div style={{ display: 'flex', flexDirection: 'column', gap: '14px', marginBottom: '20px' }}>
@@ -199,7 +199,7 @@ function TransactionRow({ tx, index, onClick }) {
         fontSize: '16px', fontWeight: 600,
         color: 'var(--color-ink)', margin: 0,
         flexShrink: 0,
-      }}>₹{tx.amount}</p>
+      }}>₹{Number(tx.amount).toLocaleString('en-IN')}</p>
     </motion.div>
   )
 }
@@ -326,7 +326,7 @@ export default function TransactionsScreen() {
 
             {/* Amount range */}
             <div>
-              <FilterLabel text={`Amount: ₹${amountRange[0]} — ₹${amountRange[1]}`} />
+              <FilterLabel text={`Amount: ₹${amountRange[0].toLocaleString('en-IN')} to ₹${amountRange[1].toLocaleString('en-IN')}`} />
               <div style={{ position: 'relative', height: '28px', marginTop: '6px' }}>
                 <input
                   type="range"
