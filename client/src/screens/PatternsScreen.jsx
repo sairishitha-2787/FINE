@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import {
   BarChart, Bar, XAxis, YAxis, Tooltip, ResponsiveContainer,
   PieChart, Pie, Cell,
@@ -11,6 +11,8 @@ import { NoTransactions } from '../components/EmptyState'
 import { Card } from '../components/ui'
 import { ChartTooltip, MoodSwatch } from '../components/charts'
 import { moodColor, X_AXIS, Y_AXIS, BASELINE, PLUM } from '../theme/chartStyle'
+import { withReflections } from '../lib/reflections'
+import { regretStats, regretSentence, treatSentence, percent } from '../lib/regret'
 
 // ─── Constants ────────────────────────────────────────────────────────────────
 
@@ -151,6 +153,98 @@ function MostTriggeringCard({ data }) {
     />
   )
 }
+
+// ─── Card 2b — Regret triggers and happy treats (F11) ────────────────────────
+
+function RateBar({ rate, color }) {
+  return (
+    <div aria-hidden="true" className="h-1 rounded-full bg-line mt-1.5 overflow-hidden">
+      <div className="h-full rounded-full" style={{ width: percent(rate), backgroundColor: color, transition: 'width 0.6s ease' }} />
+    </div>
+  )
+}
+
+function RegretRow({ p, kind, showBar, showDetail }) {
+  const regret = kind === 'regret'
+  const color = regret ? 'var(--color-regret)' : 'var(--color-worth)'
+  return (
+    <li className="list-none py-2.5 border-t border-line">
+      <p className="flex items-center gap-2 text-sm font-semibold text-ink">
+        <MoodSwatch mood={p.mood} size={10} />
+        <span>{regret ? regretSentence(p) : treatSentence(p)}</span>
+      </p>
+      {showBar && <RateBar rate={regret ? p.rate : p.worthRate} color={color} />}
+      {showDetail && (
+        <p className="text-xs text-muted mt-1 ml-[18px]">
+          {rupees(p.total)} across {p.answered} answered spends; {regret ? `${p.regret} marked Regret` : `${p.worth} marked Worth it`}.
+        </p>
+      )}
+    </li>
+  )
+}
+
+function RegretColumn({ title, rows, kind, showBar, showDetail, empty }) {
+  return (
+    <div>
+      <CardLabel>{title}</CardLabel>
+      {rows.length ? (
+        <ul className="m-0 p-0">
+          {rows.map(p => (
+            <RegretRow key={`${p.mood}|${p.category}`} p={p} kind={kind} showBar={showBar} showDetail={showDetail} />
+          ))}
+        </ul>
+      ) : (
+        <p className="text-sm text-muted">{empty}</p>
+      )}
+    </div>
+  )
+}
+
+function RegretCard({ stats, style }) {
+  const { regretTriggers, happyTreats, hasAnswers } = stats
+
+  if (!hasAnswers) {
+    return (
+      <Card className={wide}>
+        <CardLabel>Was it worth it?</CardLabel>
+        <p className="text-md text-ink mb-3">Answer a few check-ins on Home to see what you regret.</p>
+        <Link to="/dashboard" className="text-sm font-semibold text-primary">Go to Home →</Link>
+      </Card>
+    )
+  }
+
+  // Brief: one sentence. Visual adds bars, Detailed adds a line per row.
+  if (style.brief) {
+    const top = regretTriggers[0]
+    return (
+      <Card className={wide}>
+        <CardLabel>Regret triggers</CardLabel>
+        <p className="text-md font-semibold text-ink">
+          {top ? `${regretSentence(top)}.` : 'Nothing you regret more often than not. Nice.'}
+        </p>
+      </Card>
+    )
+  }
+
+  return (
+    <Card className={wide}>
+      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
+        <RegretColumn
+          title="Regret triggers" rows={regretTriggers} kind="regret"
+          showBar={style.visual} showDetail={style.detail}
+          empty="Nothing you regret more often than not. Nice."
+        />
+        <RegretColumn
+          title="Happy treats" rows={happyTreats} kind="worth"
+          showBar={style.visual} showDetail={style.detail}
+          empty="No clear favourites yet. Keep answering check-ins."
+        />
+      </div>
+    </Card>
+  )
+}
+
+// ─── Card 3 — Most expensive emotion ─────────────────────────────────────────
 
 function MostExpensiveCard({ data }) {
   const { mostExpensive, totalSpend } = data
@@ -354,15 +448,19 @@ export default function PatternsScreen() {
   const user               = JSON.parse(localStorage.getItem('user') || '{}')
   const communicationStyle = user?.communication_style || 'Brief'
   const showCharts         = communicationStyle.includes('Visual')
+  const showDetail         = communicationStyle === 'Detailed' || communicationStyle === 'Visual + Detailed'
+  const regretStyle        = { visual: showCharts, detail: showDetail, brief: !showCharts && !showDetail }
 
   useEffect(() => {
     api.getTransactions()
-      .then(data => { setTransactions(data?.transactions || []) })
+      // Merge in check-in answers kept locally when the reflection endpoint was missing (F10).
+      .then(data => { setTransactions(withReflections(data?.transactions || [])) })
       .catch(err => setLoadError(err.message))
       .finally(() => setLoading(false))
   }, [])
 
   const patternData = usePatternData(transactions)
+  const regret      = useMemo(() => regretStats(transactions), [transactions])
 
   return (
     <div className="min-h-screen bg-bg">
@@ -389,9 +487,9 @@ export default function PatternsScreen() {
 
         {!loading && patternData && (
           <div className="grid grid-cols-1 lg:grid-cols-2 lg:grid-flow-row-dense gap-4">
-            {/* F11's regret-rate card goes first here once regret answers are stored. */}
             <EmotionalSpendingMap   data={patternData} showCharts={showCharts} />
             <MostTriggeringCard     data={patternData} />
+            <RegretCard             stats={regret} style={regretStyle} />
             <MostExpensiveCard      data={patternData} />
             <PatternStoryCard       data={patternData} />
             <SpendingByCategoryCard data={patternData} showCharts={showCharts} />

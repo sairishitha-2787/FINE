@@ -146,6 +146,70 @@ function HeroCard({ thisWeekTotal, lastWeekTotal, weekChange, isImprovement, top
   )
 }
 
+// ─── Coach card (F7) ──────────────────────────────────────────────────────────
+
+const coachCacheKey = monday => {
+  const d = new Date(monday)
+  const pad = n => String(n).padStart(2, '0')
+  return `fine_coach_${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
+}
+
+function readCachedNote(key) {
+  try { return JSON.parse(sessionStorage.getItem(key) || 'null')?.note ?? null } catch { return null }
+}
+
+function CoachCard() {
+  // Cached per week in sessionStorage, so switching tabs doesn't fetch again.
+  const cacheKey = coachCacheKey(getWeekRange().monday)
+  const [note, setNote]     = useState(() => readCachedNote(cacheKey))
+  const [status, setStatus] = useState(() => (note ? 'ready' : 'loading'))
+  const [attempt, setAttempt] = useState(0)
+
+  useEffect(() => {
+    if (status !== 'loading') return
+    let cancelled = false
+    api.getCoachNote()
+      .then(res => {
+        if (cancelled || res === undefined) return
+        if (typeof res?.note !== 'string' || !res.note.trim()) throw new Error('empty note')
+        sessionStorage.setItem(cacheKey, JSON.stringify(res))
+        setNote(res.note)
+        setStatus('ready')
+      })
+      .catch(() => { if (!cancelled) setStatus('error') })
+    return () => { cancelled = true }
+  }, [status, attempt, cacheKey])
+
+  const retry = () => { setStatus('loading'); setAttempt(a => a + 1) }
+  return (
+    <Card className="lg:col-span-2">
+      <CardLabel>Your FINE coach</CardLabel>
+      {status === 'loading' && (
+        <div aria-busy="true" aria-label="Loading your coach note">
+          {['100%', '92%', '64%'].map(w => (
+            <div key={w} className="h-3 rounded-full bg-line mb-2.5 motion-safe:animate-pulse" style={{ width: w }} />
+          ))}
+        </div>
+      )}
+      {status === 'ready' && note.split(/\n\s*\n/).map((para, i) => (
+        <p key={i} className="text-md text-ink leading-relaxed mb-2.5 last:mb-0">{para.trim()}</p>
+      ))}
+      {status === 'error' && (
+        <p className="text-md text-muted" role="status">
+          Your coach note isn&apos;t ready.{' '}
+          <button
+            type="button"
+            onClick={retry}
+            className={`font-semibold text-primary underline underline-offset-2 cursor-pointer rounded-sm ${focusRing}`}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+    </Card>
+  )
+}
+
 // ─── Tab: Overview ────────────────────────────────────────────────────────────
 
 function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
@@ -165,6 +229,7 @@ function OverviewTab({ topEmotion, topCategory, thisWeekTx }) {
 
   return (
     <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+      <CoachCard />
       <Card>
         <CardLabel>Top emotion</CardLabel>
         {topEmotion ? (

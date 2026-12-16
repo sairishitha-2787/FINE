@@ -5,6 +5,9 @@ import Character from '../components/Character'
 import LoadError from '../components/LoadError'
 import { NoTransactions } from '../components/EmptyState'
 import CheckInCard from '../components/CheckInCard'
+import DemoDataCard from '../components/DemoDataCard'
+import { withReflections } from '../lib/reflections'
+import { regretStats, insightSentence } from '../lib/regret'
 import { Card, Button, Wordmark } from '../components/ui'
 import useMediaQuery from '../hooks/useMediaQuery'
 
@@ -271,8 +274,9 @@ export default function DashboardScreen() {
 
   const summary = useMemo(() => summarise(data.transactions, data.now), [data])
 
-  // F11 (regret rate) isn't built yet, so the pattern card stays hidden.
-  const insightSentence = null
+  // Top regret trigger from answered check-ins (F11); the card stays hidden until
+  // some mood and category has at least 2 answers.
+  const insight = useMemo(() => insightSentence(regretStats(withReflections(data.transactions))), [data])
 
   const firstName = user?.name?.trim().split(/\s+/)[0] || 'there'
 
@@ -282,7 +286,7 @@ export default function DashboardScreen() {
       <main className="app-column pt-5 flex flex-col gap-6 md:max-w-[720px] md:px-0 md:pt-0 lg:max-w-none">
         <Header user={user} />
 
-        {status === 'loading' && <HomeSkeleton withInsight={Boolean(insightSentence)} />}
+        {status === 'loading' && <HomeSkeleton withInsight={Boolean(insight)} />}
 
         {status === 'error' && <LoadError message={loadError} onRetry={retry} />}
 
@@ -294,10 +298,12 @@ export default function DashboardScreen() {
           <div className={GRID}>
             <div className={LEFT}>
               <WeeklyTotal firstName={firstName} summary={summary} />
-              <CheckInCard transactions={data.transactions} now={data.now} />
+              {data.transactions.length === 0
+                ? <DemoDataCard onLoaded={retry} />
+                : <CheckInCard transactions={data.transactions} now={data.now} />}
             </div>
-            <div className={right(Boolean(insightSentence))}>
-              {insightSentence && <PatternInsightCard sentence={insightSentence} />}
+            <div className={right(Boolean(insight))}>
+              {insight && <PatternInsightCard sentence={insight} />}
               <RecentSpends transactions={data.transactions} className="hidden lg:block" />
             </div>
           </div>

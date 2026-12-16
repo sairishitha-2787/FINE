@@ -1,0 +1,420 @@
+[
+ {
+  "amount": 840.0,
+  "category": "Health",
+  "mood": "Anxious",
+  "note": "Pharmacy",
+  "date_time": "2026-11-26T16:25:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1100.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Ajio late night",
+  "date_time": "2026-11-26T23:45:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 300.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "note": "Ola home",
+  "date_time": "2026-11-27T17:53:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1930.0,
+  "category": "Food & Dining",
+  "mood": "Celebratory",
+  "date_time": "2026-11-27T19:20:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 260.0,
+  "category": "Transport",
+  "mood": "Calm",
+  "note": "Uber to office",
+  "date_time": "2026-11-28T15:19:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1860.0,
+  "category": "Food & Dining",
+  "mood": "Happy",
+  "date_time": "2026-11-28T19:42:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 970.0,
+  "category": "Groceries",
+  "mood": "Calm",
+  "date_time": "2026-11-29T10:06:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 1390.0,
+  "category": "Bills & Utilities",
+  "mood": "Calm",
+  "note": "Phone recharge",
+  "date_time": "2026-11-30T17:09:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 860.0,
+  "category": "Entertainment",
+  "mood": "Bored",
+  "date_time": "2026-11-30T18:50:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 310.0,
+  "category": "Food & Dining",
+  "mood": "Tired",
+  "date_time": "2026-11-30T21:53:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 1620.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Ajio late night",
+  "date_time": "2026-11-30T23:53:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 120.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "date_time": "2026-12-01T18:26:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1490.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Flipkart flash deal",
+  "date_time": "2026-12-01T21:47:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 90.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "note": "Rapido",
+  "date_time": "2026-12-02T15:21:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 240.0,
+  "category": "Transport",
+  "mood": "Happy",
+  "note": "Uber to office",
+  "date_time": "2026-12-02T18:42:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 2380.0,
+  "category": "Shopping",
+  "mood": "Anxious",
+  "date_time": "2026-12-02T21:13:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 340.0,
+  "category": "Food & Dining",
+  "mood": "Tired",
+  "note": "Zomato, too tired to cook",
+  "date_time": "2026-12-02T22:48:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 150.0,
+  "category": "Transport",
+  "mood": "Excited",
+  "note": "Ola home",
+  "date_time": "2026-12-03T18:56:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 2180.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "date_time": "2026-12-04T00:24:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 9999.0,
+  "category": "Shopping",
+  "mood": "Happy",
+  "note": "Phone upgrade",
+  "date_time": "2026-12-04T13:40:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 1660.0,
+  "category": "Food & Dining",
+  "mood": "Celebratory",
+  "date_time": "2026-12-04T19:59:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 1710.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Shoes I didn't need",
+  "date_time": "2026-12-04T23:23:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 960.0,
+  "category": "Groceries",
+  "mood": "Calm",
+  "note": "Zepto run",
+  "date_time": "2026-12-05T10:56:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 220.0,
+  "category": "Transport",
+  "mood": "Bored",
+  "note": "Uber to office",
+  "date_time": "2026-12-05T13:28:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1900.0,
+  "category": "Food & Dining",
+  "mood": "Celebratory",
+  "note": "Birthday dinner",
+  "date_time": "2026-12-05T20:57:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 1130.0,
+  "category": "Groceries",
+  "mood": "Calm",
+  "note": "Farmers market",
+  "date_time": "2026-12-06T09:45:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 180.0,
+  "category": "Transport",
+  "mood": "Calm",
+  "date_time": "2026-12-07T08:29:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 499.0,
+  "category": "Shopping",
+  "mood": "Bored",
+  "note": "Same card, 3 orders",
+  "date_time": "2026-12-07T14:02:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 499.0,
+  "category": "Shopping",
+  "mood": "Bored",
+  "date_time": "2026-12-07T14:05:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 650.0,
+  "category": "Shopping",
+  "mood": "Bored",
+  "date_time": "2026-12-07T14:07:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 2300.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Ajio late night",
+  "date_time": "2026-12-08T22:16:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 390.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "date_time": "2026-12-09T08:57:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 380.0,
+  "category": "Food & Dining",
+  "mood": "Tired",
+  "date_time": "2026-12-09T22:20:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 2080.0,
+  "category": "Shopping",
+  "mood": "Anxious",
+  "note": "Myntra sale",
+  "date_time": "2026-12-09T22:55:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 170.0,
+  "category": "Transport",
+  "mood": "Calm",
+  "date_time": "2026-12-10T16:34:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1850.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Ajio late night",
+  "date_time": "2026-12-11T00:11:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 1899.0,
+  "category": "Shopping",
+  "mood": "Anxious",
+  "note": "Late night app order",
+  "date_time": "2026-12-11T03:12:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 320.0,
+  "category": "Transport",
+  "mood": "Excited",
+  "date_time": "2026-12-11T13:06:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 920.0,
+  "category": "Food & Dining",
+  "mood": "Happy",
+  "note": "Birthday dinner",
+  "date_time": "2026-12-11T19:20:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 960.0,
+  "category": "Entertainment",
+  "mood": "Bored",
+  "note": "BookMyShow",
+  "date_time": "2026-12-11T21:45:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 1450.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Amazon cart after a long day",
+  "date_time": "2026-12-11T23:47:00+05:30",
+  "reflection": "regret"
+ },
+ {
+  "amount": 240.0,
+  "category": "Transport",
+  "mood": "Calm",
+  "note": "Rapido",
+  "date_time": "2026-12-12T08:55:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1530.0,
+  "category": "Food & Dining",
+  "mood": "Happy",
+  "note": "Brunch with Ananya",
+  "date_time": "2026-12-12T20:05:00+05:30",
+  "reflection": "worth_it"
+ },
+ {
+  "amount": 320.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "date_time": "2026-12-13T09:02:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 140.0,
+  "category": "Transport",
+  "mood": "Tired",
+  "date_time": "2026-12-13T09:41:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1090.0,
+  "category": "Groceries",
+  "mood": "Calm",
+  "note": "Weekly groceries",
+  "date_time": "2026-12-13T10:42:00+05:30",
+  "reflection": "neutral"
+ },
+ {
+  "amount": 2170.0,
+  "category": "Bills & Utilities",
+  "mood": "Calm",
+  "note": "Wi-Fi bill",
+  "date_time": "2026-12-13T10:43:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 400.0,
+  "category": "Entertainment",
+  "mood": "Bored",
+  "date_time": "2026-12-13T18:36:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 90.0,
+  "category": "Transport",
+  "mood": "Happy",
+  "date_time": "2026-12-14T14:44:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 530.0,
+  "category": "Food & Dining",
+  "mood": "Tired",
+  "note": "Late night pizza",
+  "date_time": "2026-12-14T22:28:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1960.0,
+  "category": "Shopping",
+  "mood": "Stressed",
+  "note": "Ajio late night",
+  "date_time": "2026-12-14T23:24:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 110.0,
+  "category": "Transport",
+  "mood": "Bored",
+  "date_time": "2026-12-15T13:08:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 240.0,
+  "category": "Entertainment",
+  "mood": "Bored",
+  "note": "Netflix extra screen",
+  "date_time": "2026-12-15T16:09:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 1770.0,
+  "category": "Shopping",
+  "mood": "Anxious",
+  "note": "Shoes I didn't need",
+  "date_time": "2026-12-15T22:59:00+05:30",
+  "reflection": null
+ },
+ {
+  "amount": 260.0,
+  "category": "Transport",
+  "mood": "Excited",
+  "date_time": "2026-12-16T12:51:00+05:30",
+  "reflection": null
+ }
+]
