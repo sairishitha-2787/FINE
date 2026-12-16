@@ -22,7 +22,7 @@ export default function LoginScreen() {
         localStorage.setItem('user', JSON.stringify(res.user))
         navigate(res.user.onboarding_complete ? '/dashboard' : '/onboarding')
       } else {
-        setError(res.detail || 'Invalid email or password.')
+        setError(res.detail || res.error || 'Invalid email or password.')
       }
     } catch {
       setError('Something went wrong. Please try again.')

@@ -1,4 +1,4 @@
-const API_URL = 'http://127.0.0.1:8000'
+const API_URL = (import.meta.env.VITE_API_URL || 'http://127.0.0.1:8000').replace(/\/+$/, '')
 
 const getToken = () => localStorage.getItem('token')
 
@@ -60,5 +60,19 @@ export const api = {
         'Authorization': `Bearer ${getToken()}`
       },
       body: JSON.stringify({ mood, category })
+    }).then(handleResponse),
+
+  parseTransaction: ({ text, image_base64, client_datetime }) =>
+    fetch(`${API_URL}/transactions/parse`, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Authorization': `Bearer ${getToken()}`
+      },
+      body: JSON.stringify({
+        ...(text ? { text } : {}),
+        ...(image_base64 ? { image_base64 } : {}),
+        ...(client_datetime ? { client_datetime } : {}),
+      })
     }).then(handleResponse),
 }
